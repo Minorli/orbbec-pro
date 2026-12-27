@@ -1503,6 +1503,15 @@ def _studio_html() -> str:
     perception: { bi: '3D Perception 感知快照', en: '3D Perception Snapshot', zh: '3D 空间感知快照' },
   };
 
+  const ZOOM_CHANNELS = ['rgb', 'depth', 'ir', 'doa'];
+  let zoomMode = null;
+  let lastFrameMeta = { fps: '--', pts: '--', ctr: '--', val: '--', skew: '--', prec: '--' };
+  let lastFrameImgs = { rgb: null, depth: null, ir: null };
+  let lastDoaData = null;
+  let doaAutoEnabled = false;
+  let doaInFlight = false;
+  let doaTimer = null;
+
   let currentLang = 'bi';
   try {
     const saved = localStorage.getItem(LANG_STORAGE_KEY);
@@ -1757,8 +1766,14 @@ def _studio_html() -> str:
 
   async function initPointCloudRenderer(container) {
     try {
-      const THREE = await import('https://unpkg.com/three@0.165.0/build/three.module.js');
-      const { OrbitControls } = await import('https://unpkg.com/three@0.165.0/examples/jsm/controls/OrbitControls.js');
+      const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('Three.js CDN timeout')), 4500));
+      const [THREE, { OrbitControls }] = await Promise.race([
+        Promise.all([
+          import('https://unpkg.com/three@0.165.0/build/three.module.js'),
+          import('https://unpkg.com/three@0.165.0/examples/jsm/controls/OrbitControls.js'),
+        ]),
+        timeout,
+      ]);
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x070b11);
       const camera = new THREE.PerspectiveCamera(55, container.clientWidth / Math.max(1, container.clientHeight), 10, 20000);
@@ -1854,14 +1869,6 @@ def _studio_html() -> str:
   }
 
   // ---------------- Dual-Mic DOA Semicircular Radar ----------------
-  const ZOOM_CHANNELS = ['rgb', 'depth', 'ir', 'doa'];
-  let zoomMode = null;
-  let lastFrameMeta = { fps: '--', pts: '--', ctr: '--', val: '--', skew: '--', prec: '--' };
-  let lastFrameImgs = { rgb: null, depth: null, ir: null };
-  let lastDoaData = null;
-  let doaAutoEnabled = false;
-  let doaInFlight = false;
-  let doaTimer = null;
 
   function drawDbfsBar(ctx, x, y, w, h, label, dbfs, peakDbfs) {
     const minDb = -60, maxDb = 0;
