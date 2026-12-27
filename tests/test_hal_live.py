@@ -138,16 +138,20 @@ def test_live_synced_rgb_and_dynamic_depth_precision() -> None:
         d1 = bundle_1mm.depth
         assert d1.precision == DepthPrecision.MM_1
         assert d1.valid_ratio > 0.4, f"Expected valid_ratio > 0.4 in 1mm mode, got {d1.valid_ratio:.3f}"
-        center_1_mm = _center_median_depth_mm(d1.depth_mm)
-        delta_mm = abs(center_100_mm - center_1_mm)
+        # Compare across all mutually valid pixels within 100um's non-wrapping uint16 ceiling (<6553.5 mm)
+        overlap = (d100.depth_mm >= 350.0) & (d1.depth_mm >= 350.0) & (d1.depth_mm <= 6000.0)
+        assert int(np.count_nonzero(overlap)) > 5000, "Insufficient overlapping <6.0m pixels to compare"
+        med_100_mm = float(np.median(d100.depth_mm[overlap]))
+        med_1_mm = float(np.median(d1.depth_mm[overlap]))
+        pixel_mad_mm = float(np.median(np.abs(d100.depth_mm[overlap] - d1.depth_mm[overlap])))
 
         print(
-            f"\n[Depth Precision] 100um valid={d100.valid_ratio:.3f} center={center_100_mm:.1f}mm "
-            f"| 1mm valid={d1.valid_ratio:.3f} center={center_1_mm:.1f}mm "
-            f"| delta={delta_mm:.2f}mm | rgb_skew={bundle_100um.rgb_depth_skew_ms:.2f}ms"
+            f"\n[Depth Precision] 100um valid={d100.valid_ratio:.3f} med={med_100_mm:.1f}mm "
+            f"| 1mm valid={d1.valid_ratio:.3f} med={med_1_mm:.1f}mm "
+            f"| pixel_MAD={pixel_mad_mm:.2f}mm | rgb_skew={bundle_100um.rgb_depth_skew_ms:.2f}ms"
         )
-        assert delta_mm <= 15.0, (
-            f"100um ({center_100_mm:.1f}mm) vs 1mm ({center_1_mm:.1f}mm) diverged by {delta_mm:.1f}mm"
+        assert pixel_mad_mm <= 25.0, (
+            f"100um ({med_100_mm:.1f}mm) vs 1mm ({med_1_mm:.1f}mm) pixel MAD={pixel_mad_mm:.1f}mm > 25mm"
         )
 
 

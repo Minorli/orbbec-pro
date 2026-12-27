@@ -1,0 +1,15 @@
+[Unit]
+Description=Orbbec Astra Pro 3D Structured-Light WebGL Studio
+After=network.target
+
+[Service]
+Type=simple
+User=minorli
+Group=minorli
+WorkingDirectory=/home/minorli/orbbec
+ExecStart=/home/minorli/orbbec/.venv/bin/orbbec-pro studio --host 0.0.0.0 --port 8765
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

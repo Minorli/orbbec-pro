@@ -8,6 +8,18 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](pyproject.toml)
 [![Hardware](https://img.shields.io/badge/Hardware-Orbbec%20Astra%20Pro%20(2bc5%3A0403%20%2B%200501)-FF6F00)](#2-硬件拆解与复合-usb-拓扑)
 
+### 📚 核心文档导航
+
+| 文档 | 说明 |
+| --- | --- |
+| 📘 **[Linux 实战排障与开发手册](docs/LINUX_PLAYBOOK.md)** | USB 供电跌落排障、udev 非 seat SSH 权限、`systemd` 常驻部署与 Python SDK 范例 |
+| 📖 **[专业术语全解词典](docs/TERMINOLOGY_GUIDE.md)** | 保留行业标准英文 + 一句话物理本质（人话解释）+ 本机实测数值与调参指南 |
+| 🔬 **[Linux 硬件实测探测报告](drivers/linux/HARDWARE_PROBE.md)** | 完整 USB 描述符、V4L2 格式表、ALSA 音频实测与 `dmesg` 根因分析 |
+| 🍎 **[macOS 架构与补丁指南](drivers/macos/MACOS_ARCHITECTURE.md)** | `arm64` / `x86_64` / `universal2` 编译、代码签名与 CoreML/ANE 演进路线 |
+| 📝 **[更新日志 (`CHANGELOG.md`)](CHANGELOG.md)** | 逐版本记录功能演进、Bug 修复与文档同步 |
+
+> **文档同步规范（Documentation-First Engineering Policy）**：本项目遵循“代码与文档同步演进”的永久工程约定——任何功能新增、接口变更、硬件参数调优或 Web Studio 交互升级，均**必须同步更新** `README.md`、对应 `docs/` 手册（含新专业术语词条）及 `CHANGELOG.md`。
+
 ---
 
 ## 1. 项目总览与真机实拍展示
@@ -119,7 +131,15 @@ uv sync --python 3.12
 uv run orbbec-pro studio --host 0.0.0.0 --port 8765
 ```
 
-浏览器访问 `http://<服务器IP>:8765`，即可通过 FastAPI + WebSocket (`/ws/stream`) 实时交互浏览 3D 彩色点云、深度伪彩、IR 激光开关对比、3D 人脸活体防伪结果、3D 骨骼手势叠加与双麦声源罗盘。
+浏览器访问 `http://<服务器IP>:8765`，即可通过 FastAPI + WebSocket (`/ws/stream`) 实时交互浏览 3D 彩色点云、深度伪彩、IR 激光开关对比、3D 人脸活体防伪结果、3D 骨骼手势叠加与双麦声源罗盘（若需长期后台驻留，见 [`docs/LINUX_PLAYBOOK.md` — `systemd` 常驻守护进程部署](docs/LINUX_PLAYBOOK.md#26-web-3d-studio-与-systemd-常驻守护进程部署ssh-服务器)）。
+
+**核心交互特性（v0.1.1 – v0.1.3）**：
+- **`EN·中 / EN / 中文` 三态专业界面 + 悬停物理百科气泡（`#pro-tooltip`）+ 内置词典抽屉（`📖 词典`）**：默认 `EN·中` 模式保留行业标准英文术语并辅以简明中文解释，鼠标悬停任意参数/按钮即可弹出硬件物理本质与本机调参提示，点击右上角 `📖 词典` 可随时按关键字检索完整术语（离线权威版见 [`docs/TERMINOLOGY_GUIDE.md`](docs/TERMINOLOGY_GUIDE.md)）。
+- **`Density: 1x Full (~285k pts) / 2x / 3x` 点云密度热切换 + `Denoise` 保边多帧时域降噪**：可在全分辨率（`stride=1`）与轻量化降采样间实时切换；开启 `Denoise` 后启用边缘保护多帧指数滑动平均（EMA），有效抑制三角测距 $\sigma_z \propto Z^2$ 引起的远距深度抖动与 850nm DOE 散斑颗粒，同时保持人体与物体边缘锐利不拖影。
+- **`Color: Auto (Dark Night-Vision)` 全黑关灯自动 3D 夜视热力着色**：当环境关灯或过暗导致 RGB 画面失去细节时，点云自动切换为 Turbo 深度伪彩着色，暗室里依然能清晰呈现 3D 轮廓。
+- **OpenNI2 `MIRRORING=0` 几何 1:1 RGB-D 对齐修复**：显式关闭深度流默认镜像，消除彩色纹理与 3D 点云左右反相偏移。
+- **四路副视窗与快照双击全屏实时放大（`#zoom-modal`）**：双击任意传感器副视窗或快照卡片即可弹出毛玻璃实时全屏放大视图，支持快捷键 **`1-4`** 直达、**`← →`** 切换及 **`ESC`** 关闭。
+- **声源雷达 `Auto` 连续追踪**：双麦 GCC-PHAT 声源罗盘支持自动连续采集与实时方位角/置信度刷新。
 
 内置后端接口：
 - `GET /` — Three.js WebGL 3D Studio 前端页面
@@ -198,9 +218,11 @@ uv run orbbec-pro studio --host 0.0.0.0 --port 8765
 
 ## 6. 延伸阅读与文档索引
 
-- 📘 **[Linux 实战排障与开发手册 (`docs/LINUX_PLAYBOOK.md`)](docs/LINUX_PLAYBOOK.md)** — USB 供电跌落 `-32/-71` 排障、非 seat SSH 权限、`Driver=[none]` 解析、glibc 2.40+ 崩溃规避、五大传感器实操与 `AstraProCamera` Python SDK 代码范例。
+- 📘 **[Linux 实战排障与开发手册 (`docs/LINUX_PLAYBOOK.md`)](docs/LINUX_PLAYBOOK.md)** — USB 供电跌落 `-32/-71` 排障、非 seat SSH 权限、`Driver=[none]` 解析、glibc 2.40+ 崩溃规避、五大传感器实操、`systemd` 常驻部署与 `AstraProCamera` Python SDK 代码范例。
+- 📖 **[专业术语全解词典 (`docs/TERMINOLOGY_GUIDE.md`)](docs/TERMINOLOGY_GUIDE.md)** — 3D 结构光、850nm 红外光学、点云几何、UVC/OpenNI2/udev、双麦声源定位与活体防伪 36 项核心英文术语的人话物理本质与本机实测指南。
 - 🔬 **[Linux 硬件实测探测报告 (`drivers/linux/HARDWARE_PROBE.md`)](drivers/linux/HARDWARE_PROBE.md)** — 完整 USB 描述符、V4L2 格式表与控件清单、ALSA 音频采样实测与 `dmesg` 根因时间线。
 - 🍎 **[macOS 架构指南 (`drivers/macos/MACOS_ARCHITECTURE.md`)](drivers/macos/MACOS_ARCHITECTURE.md)** — `arm64` / `x86_64` / `universal2` 编译、代码签名、供电规范与 Apple Neural Engine 演进路线。
+- 📝 **[版本变更日志 (`CHANGELOG.md`)](CHANGELOG.md)** — 记录 `v0.1.0` 至今每次迭代的改动与文档同步情况。
 
 ## License
 

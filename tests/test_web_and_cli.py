@@ -339,6 +339,22 @@ def test_studio_index_and_telemetry() -> None:
         assert "three.module.js" in r_home.text
         assert "FallbackCanvas2DRenderer" in r_home.text
         assert "/ws/stream" in r_home.text
+        assert 'id="lang-mode"' in r_home.text
+        assert "EN·中" in r_home.text
+        assert "orbbec_lang_mode" in r_home.text
+        assert 'id="pro-tooltip"' in r_home.text
+        assert 'id="btn-glossary"' in r_home.text
+        assert 'id="glossary-modal"' in r_home.text
+        assert 'id="glossary-search"' in r_home.text
+        for tip_key in (
+            "fps", "pts", "ctr", "valid", "skew", "mode",
+            "density", "denoise", "colormode", "ptsize",
+            "vp_rgb", "vp_depth", "vp_ir", "vp_doa",
+            "laser", "ldp", "precision", "irstream",
+            "irgain", "irexp", "micgain",
+            "ircompare", "liveness", "body3d", "telemetry",
+        ):
+            assert f'data-tip="{tip_key}"' in r_home.text, f"Missing data-tip={tip_key}"
 
         r_tel = client.get("/api/telemetry")
         assert r_tel.status_code == 200
@@ -439,6 +455,27 @@ def test_studio_websocket_stream(monkeypatch: pytest.MonkeyPatch) -> None:
             assert len(col_bytes) == n_pts * 3      # uint8
             xyz = np.frombuffer(pts_bytes, dtype=np.float32).reshape(n_pts, 3)
             assert np.all(np.isfinite(xyz))
+
+
+def test_studio_websocket_stream_stride2_smooth1(monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_pointcloud_stub_if_missing(monkeypatch)
+    cam = FakeAstraProCamera()
+    app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws/stream?stride=2&smooth=1") as ws:
+            msg1 = ws.receive_json()
+            msg2 = ws.receive_json()
+            assert msg1["type"] == "frame"
+            assert msg1["stride"] == 2
+            assert msg2["type"] == "frame"
+            assert msg2["stride"] == 2
+            assert msg2["frame_index"] > msg1["frame_index"]
+            assert msg2["point_count"] > 0
+            xyz2 = np.frombuffer(base64.b64decode(msg2["xyz_b64"]), dtype=np.float32).reshape(
+                msg2["point_count"], 3
+            )
+            assert np.all(np.isfinite(xyz2))
+            assert msg2["center_depth_mm"] is not None
 
 
 def test_cli_help_and_parser() -> None:

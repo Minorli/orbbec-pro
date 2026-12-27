@@ -149,7 +149,7 @@ uv run orbbec-pro pointcloud --precision 1mm --stride 2 --out output/room.ply
 
 Astra Pro 的红外投射器通过衍射光学元件（DOE）向场景投射高密度 **850 nm** 伪随机散斑图案。OpenNI2 以 `ONI_PIXEL_FORMAT_GRAY16 (203)` 返回 16 位数组（Astra Pro 实际有效位宽为 **10-bit**，峰值约 `1022`）。
 
-- **实测特征**（[`docs/assets/ir_report.json`](docs/assets/ir_report.json)）：`mean=145.409`, `std=139.694`, `speckle_contrast (std/mean) = 0.9607`, `laplacian_energy = 223803.917`。
+- **实测特征**（[`docs/assets/ir_report.json`](assets/ir_report.json)）：`mean=145.409`, `std=139.694`, `speckle_contrast (std/mean) = 0.9607`, `laplacian_energy = 223803.917`。
 - **可视化技巧**：直接除以 256 转换 8 位图像会丢失大量暗部细节；使用 `orbbec_pro.pointcloud.normalize_ir_u8(ir_frame, clahe=True)` 可保留清晰散斑分布。
 
 ### 2.4 被动 850nm NIR 夜视模式（关闭散斑 / MX400 看门狗抑制）
@@ -190,6 +190,62 @@ uv run orbbec-pro audio-doa --duration 2.0 --gain-db 24.0 --save-wav output/doa.
 **实测参考数据**（无 root `minorli`）：
 - `arecord`：`32000 frames (2.000 s)`，CH0(FL) `peak=-30.79 dBFS / rms=-43.66 dBFS`，CH1(FR) `peak=-33.62 dBFS / rms=-45.52 dBFS`；
 - `GCC-PHAT` 符号约定：`CH0 = 左麦`, `CH1 = 右麦`，`tdoa_us = (t_left - t_right) × 1e6`。**正值角度 (`+deg`) 表示声音先到达右麦（声源位于右侧）**，负值表示左侧，双麦间距默认 `mic_spacing_m = 0.056 m`。
+
+### 2.6 Web 3D Studio 与 `systemd` 常驻守护进程部署（SSH 服务器）
+
+在无头 Linux/SSH 服务器上长期运行 WebGL 3D Studio，建议通过 `systemd` 托管 `orbbec-pro studio`。
+
+#### Studio 界面关键功能与调优指南
+- **`EN·中 / EN / 中文` 三态专业界面 + 悬停百科卡片（`#pro-tooltip`）+ 内置词典抽屉（`📖 词典`）**：默认 `EN·中` 保留标准英文术语并给出简明中文说明；鼠标悬停任意参数/按钮即可查看物理本质与本机调参范围，点击 `📖 词典` 支持即时搜索（完整离线版见 [`docs/TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md)）。
+- **`Density: 1x Full (~285k pts) / 2x / 3x` 点云密度热切换**：远程带宽受限或低配浏览器选 `2x` / `3x`；局域网桌面 GPU 选 `1x Full` 呈现最高约 285k–307k 个亚毫米级点。
+- **`Denoise` 保边多帧时域降噪（Temporal EMA）**：三角测距的深度噪声随距离呈平方放大（$\sigma_z \propto Z^2$），叠加 850nm DOE 散斑量化起伏会使单帧远距墙面出现颗粒闪烁。开启 `Denoise` 对静止区域进行多帧指数滑动平均，遇到深度突变（边缘/运动目标）时自动断开历史混合，兼顾平滑度与锐利轮廓。
+- **`Color: Auto (Dark Night-Vision)` 全黑自动夜视热力着色**：关灯或弱光环境下 RGB 画面不可见时，自动切换为 Turbo 深度热力着色维持 3D 视感。
+- **OpenNI2 `MIRRORING=0` 对齐保障**：后端显式禁用深度流默认镜像，确保彩色贴图与深度几何 1:1 对齐。
+- **双击全屏实时放大模态框（`#zoom-modal`）与声源雷达 `Auto` 追踪**：双击任意 4 路副视窗或实验快照卡片进入毛玻璃全屏放大视图（快捷键 `1-4` 直达、`← →` 切换、`ESC` 退出）；双麦 GCC-PHAT 罗盘可开启 `Auto` 连续追踪模式。
+
+#### `systemd` 常驻服务配置（`/etc/systemd/system/orbbec-studio.service`）
+
+请按实际用户名与仓库绝对路径调整 `User`、`WorkingDirectory` 及 `ExecStart`（以下以 `minorli` 与 `/home/minorli/orbbec` 为例）：
+
+```ini
+[Unit]
+Description=Orbbec Astra Pro 3D WebGL Studio
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=minorli
+Group=video
+SupplementaryGroups=audio plugdev
+WorkingDirectory=/home/minorli/orbbec
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/minorli/.local/bin/uv run orbbec-pro studio --host 0.0.0.0 --port 8765
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGINT
+TimeoutStopSec=10
+
+[Install]
+WantedBy=multi-user.target
+```
+
+> **提示**：请使用 `which uv` 确认 `uv` 的真实路径（若为 `/usr/local/bin/uv` 或虚拟环境 `.venv/bin/orbbec-pro`，同步替换 `ExecStart`）。`KillSignal=SIGINT` 可让 uvicorn 优雅释放 USB 与 V4L2 句柄。
+
+常用启停与日志命令：
+```bash
+# 重载配置、启用开机自启并立即启动
+sudo systemctl daemon-reload
+sudo systemctl enable --now orbbec-studio.service
+
+# 查看运行状态与实时日志
+sudo systemctl status orbbec-studio.service
+journalctl -u orbbec-studio.service -f -n 50
+
+# 重启 / 停止服务（例如释放相机给 CLI 脚本使用）
+sudo systemctl restart orbbec-studio.service
+sudo systemctl stop orbbec-studio.service
+```
 
 ---
 
@@ -334,5 +390,7 @@ with AstraProCamera(precision=DepthPrecision.MM_1) as cam, BodyGestureTracker3D(
 ## 4. 相关参考文档
 
 - 项目主页与架构概览：[`README.md`](../README.md)
+- 3D 结构光、红外光学与空间声学术语全解词典：[`docs/TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md)
+- 版本变更日志：[`CHANGELOG.md`](../CHANGELOG.md)
 - Linux 完整探测记录与描述符清单：[`drivers/linux/HARDWARE_PROBE.md`](../drivers/linux/HARDWARE_PROBE.md)
 - macOS 跨平台移植与补丁说明：[`drivers/macos/MACOS_ARCHITECTURE.md`](../drivers/macos/MACOS_ARCHITECTURE.md)

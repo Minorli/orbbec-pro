@@ -271,35 +271,347 @@ def _studio_html() -> str:
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       font-weight: 700;
       letter-spacing: 0.04em;
-      font-size: 14px;
+      font-size: 13.5px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .brand-dot {
-      width: 10px;
-      height: 10px;
+      width: 9px;
+      height: 9px;
       border-radius: 50%;
       background: var(--accent);
       box-shadow: 0 0 10px var(--accent);
+      flex-shrink: 0;
+    }
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
     }
     .metrics-bar {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 6px;
       font-family: var(--mono);
-      font-size: 12px;
+      font-size: 11px;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: none;
     }
+    .metrics-bar::-webkit-scrollbar { display: none; }
     .pill {
-      padding: 4px 10px;
+      padding: 3px 8px;
       border-radius: 999px;
       background: var(--panel-alt);
       border: 1px solid var(--border);
       color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .pill strong { color: var(--text); font-weight: 600; }
     .pill.live { color: var(--ok); border-color: rgba(34, 197, 94, 0.45); }
     .pill.offline { color: var(--danger); border-color: rgba(239, 68, 68, 0.45); }
+    .header-tools {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      padding-left: 8px;
+      border-left: 1px solid var(--border);
+    }
+    .lang-seg {
+      display: inline-flex;
+      align-items: center;
+      background: #0a101b;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .lang-seg button {
+      padding: 3px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .lang-seg button:hover {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.05);
+      border-color: transparent;
+    }
+    .lang-seg button.active {
+      background: rgba(34, 211, 238, 0.18);
+      border-color: rgba(34, 211, 238, 0.55);
+      color: var(--accent);
+    }
+    #btn-glossary {
+      padding: 4px 9px;
+      font-size: 11px;
+      white-space: nowrap;
+      border-color: rgba(34, 211, 238, 0.35);
+      color: var(--accent);
+      background: rgba(34, 211, 238, 0.08);
+    }
+    #btn-glossary:hover {
+      background: rgba(34, 211, 238, 0.18);
+      border-color: var(--accent);
+    }
+
+    /* -------- Hardware Physics Dotted Hint & Floating Tooltip -------- */
+    [data-tip] {
+      cursor: help;
+    }
+    span[data-tip],
+    label[data-tip],
+    div.ctrl-title[data-tip] {
+      border-bottom: 1px dotted rgba(142, 160, 184, 0.48);
+      transition: border-color 0.15s, color 0.15s;
+    }
+    span[data-tip]:hover,
+    label[data-tip]:hover,
+    div.ctrl-title[data-tip]:hover {
+      border-bottom-color: var(--accent);
+      color: var(--text);
+    }
+    .pill[data-tip] {
+      border-bottom: 1px dotted rgba(142, 160, 184, 0.48);
+    }
+    .pill[data-tip]:hover {
+      border-color: rgba(34, 211, 238, 0.55);
+    }
+    select[data-tip] {
+      border-bottom: 1px dotted rgba(142, 160, 184, 0.55);
+    }
+    button[data-tip]::after {
+      content: " ⓘ";
+      font-size: 10px;
+      opacity: 0.72;
+      font-weight: 400;
+    }
+    #pro-tooltip {
+      position: fixed;
+      z-index: 12000;
+      left: 0;
+      top: 0;
+      max-width: 360px;
+      min-width: 240px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(10, 16, 26, 0.94);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(34, 211, 238, 0.42);
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transform: translateY(4px);
+      transition: opacity 0.12s ease, transform 0.12s ease, visibility 0.12s ease;
+      font-size: 12px;
+      line-height: 1.48;
+      color: var(--text);
+    }
+    #pro-tooltip.visible {
+      opacity: 1;
+      visibility: visible;
+      transform: translateY(0);
+    }
+    #pro-tooltip .tip-head {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 6px;
+      padding-bottom: 5px;
+      border-bottom: 1px solid rgba(30, 45, 68, 0.9);
+      letter-spacing: 0.01em;
+    }
+    #pro-tooltip .tip-row {
+      margin-top: 4px;
+    }
+    #pro-tooltip .tip-tag {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 1px 5px;
+      border-radius: 4px;
+      margin-right: 5px;
+      vertical-align: middle;
+    }
+    #pro-tooltip .tip-tag.phys {
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    #pro-tooltip .tip-tag.guide {
+      background: rgba(34, 197, 94, 0.14);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+    #pro-tooltip .tip-text {
+      color: #d6e1f0;
+    }
+    #pro-tooltip .tip-guide-text {
+      color: #c2f0d4;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+
+    /* -------- Searchable Pro Hardware Glossary Modal -------- */
+    .glossary-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 11000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(4, 8, 15, 0.82);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+    .glossary-modal.open {
+      display: flex;
+    }
+    .glossary-dialog {
+      width: min(92vw, 980px);
+      max-height: 86vh;
+      background: rgba(12, 19, 31, 0.96);
+      border: 1px solid rgba(34, 211, 238, 0.36);
+      border-radius: 14px;
+      box-shadow: 0 24px 80px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .glossary-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(90deg, rgba(11, 18, 30, 0.98), rgba(16, 27, 45, 0.98));
+    }
+    .glossary-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .glossary-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: 0.02em;
+    }
+    .glossary-count {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--accent);
+      background: rgba(34, 211, 238, 0.12);
+      border: 1px solid rgba(34, 211, 238, 0.38);
+      border-radius: 999px;
+      padding: 2px 8px;
+    }
+    .glossary-search-bar {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(7, 11, 18, 0.72);
+    }
+    #glossary-search {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b1320;
+      color: var(--text);
+      font-size: 13px;
+      font-family: var(--sans);
+      outline: none;
+    }
+    #glossary-search:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.16);
+    }
+    .glossary-grid {
+      padding: 14px 16px;
+      overflow-y: auto;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .g-card {
+      background: #0b121e;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .g-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .g-term {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .g-cat {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--muted);
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 1px 7px;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .g-sub {
+      font-size: 11px;
+      color: #a7b8d0;
+    }
+    .g-phys {
+      font-size: 12px;
+      line-height: 1.48;
+      color: #dce6f4;
+    }
+    .g-guide {
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.42;
+      color: #9fe6bb;
+      background: rgba(34, 197, 94, 0.07);
+      border: 1px solid rgba(34, 197, 94, 0.22);
+      border-radius: 6px;
+      padding: 5px 8px;
+      margin-top: 2px;
+    }
+    .g-empty {
+      grid-column: 1 / -1;
+      text-align: center;
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 28px 12px;
+    }
+    @media (max-width: 820px) {
+      .glossary-grid { grid-template-columns: 1fr; }
+    }
 
     main {
       display: grid;
@@ -702,14 +1014,24 @@ def _studio_html() -> str:
       <span class="brand-dot"></span>
       <span>ORBBEC ASTRA PRO // 3D STUDIO</span>
     </div>
-    <div class="metrics-bar">
-      <span id="conn-pill" class="pill offline">WS CONNECTING</span>
-      <span class="pill">FPS <strong id="m-fps">--</strong></span>
-      <span class="pill">PTS <strong id="m-pts">--</strong></span>
-      <span class="pill">CTR <strong id="m-ctr">--</strong> mm</span>
-      <span class="pill">VALID <strong id="m-val">--</strong>%</span>
-      <span class="pill">SKEW <strong id="m-skew">--</strong> ms</span>
-      <span class="pill">MODE <strong id="m-prec">--</strong></span>
+    <div class="header-right">
+      <div class="metrics-bar">
+        <span id="conn-pill" class="pill offline">WS CONNECTING</span>
+        <span class="pill" data-tip="fps"><span data-i18n="pill_fps">FPS 帧率</span> <strong id="m-fps">--</strong></span>
+        <span class="pill" data-tip="pts"><span data-i18n="pill_pts">PTS 点云数</span> <strong id="m-pts">--</strong></span>
+        <span class="pill" data-tip="ctr"><span data-i18n="pill_ctr">CTR 中心距</span> <strong id="m-ctr">--</strong> mm</span>
+        <span class="pill" data-tip="valid"><span data-i18n="pill_valid">VALID 有效率</span> <strong id="m-val">--</strong>%</span>
+        <span class="pill" data-tip="skew"><span data-i18n="pill_skew">SKEW 同步差</span> <strong id="m-skew">--</strong> ms</span>
+        <span class="pill" data-tip="mode"><span data-i18n="pill_mode">MODE 精度</span> <strong id="m-prec">--</strong></span>
+      </div>
+      <div class="header-tools">
+        <div id="lang-mode" class="lang-seg" role="group" aria-label="Language mode">
+          <button type="button" data-lang="bi" class="active">EN·中</button>
+          <button type="button" data-lang="en">EN</button>
+          <button type="button" data-lang="zh">中文</button>
+        </div>
+        <button id="btn-glossary" type="button" class="small" data-i18n="btn_glossary">📖 词典</button>
+      </div>
     </div>
   </header>
 
@@ -717,85 +1039,85 @@ def _studio_html() -> str:
     <section class="workspace">
       <div class="card">
         <div class="card-head">
-          <span>Interactive 3D Metric Point Cloud (mm)</span>
+          <span data-i18n="pc_title">3D Metric Point Cloud 点云 (mm)</span>
           <div class="actions">
             <span id="renderer-badge" class="pill" style="padding:2px 8px;font-size:10px;">INIT</span>
-            <select id="pc-density" style="background:var(--panel-alt);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:2px 6px;font-size:11px;" title="Point cloud spatial resolution">
-              <option value="1">Density: 1x Full (~285k pts)</option>
-              <option value="2" selected>Density: 2x High (~71k pts)</option>
-              <option value="3">Density: 3x Fast (~31k pts)</option>
+            <select id="pc-density" data-tip="density" style="background:var(--panel-alt);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:2px 6px;font-size:11px;">
+              <option value="1" data-i18n="opt_d1">1x Full 全量 (~285k pts)</option>
+              <option value="2" selected data-i18n="opt_d2">2x High 高密 (~71k pts)</option>
+              <option value="3" data-i18n="opt_d3">3x Fast 流畅 (~31k pts)</option>
             </select>
-            <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);cursor:pointer;" title="Edge-preserving multi-frame temporal depth denoising">
+            <label data-tip="denoise" style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);">
               <input id="pc-smooth" type="checkbox" checked style="accent-color:var(--accent);" />
-              Denoise
+              <span data-i18n="lbl_denoise">Denoise 时域降噪</span>
             </label>
-            <select id="pc-color-mode" style="background:var(--panel-alt);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:2px 6px;font-size:11px;">
-              <option value="auto" selected>Color: Auto (Dark Night-Vision)</option>
-              <option value="rgb">Color: True RGB</option>
-              <option value="depth">Color: 3D Depth Heatmap</option>
+            <select id="pc-color-mode" data-tip="colormode" style="background:var(--panel-alt);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:2px 6px;font-size:11px;">
+              <option value="auto" selected data-i18n="opt_c_auto">Color: Auto 自动夜视</option>
+              <option value="rgb" data-i18n="opt_c_rgb">Color: RGB 真彩</option>
+              <option value="depth" data-i18n="opt_c_depth">Color: Turbo 深度热图</option>
             </select>
-            <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);">
-              Pt Size
+            <label data-tip="ptsize" style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);">
+              <span data-i18n="lbl_ptsize">Pt Size 点径</span>
               <input id="pt-size" type="range" min="1" max="8" step="0.5" value="2.5" style="width:70px;" />
             </label>
-            <button id="btn-reset-view" class="small">Reset View</button>
+            <button id="btn-reset-view" class="small" data-i18n="btn_reset_view">Reset 复位</button>
           </div>
         </div>
         <div id="pc-container">
-          <div class="pc-overlay">Drag: Orbit &middot; Scroll: Zoom &middot; Right-drag: Pan</div>
+          <div class="pc-overlay" data-i18n="pc_overlay">Drag 旋转 &middot; Scroll 缩放 &middot; Right-drag 平移</div>
         </div>
       </div>
 
       <div class="sub-grid">
         <div class="card" data-zoom-channel="rgb">
           <div class="card-head">
-            <span>RGB UVC Stream</span>
+            <span data-i18n="vp_rgb_title" data-tip="vp_rgb">RGB UVC 彩图</span>
             <div class="actions">
-              <span class="zoom-hint">双击放大</span>
-              <button class="small zoom-btn" data-zoom="rgb" title="双击或点击放大 (Fullscreen Zoom)">⛶</button>
+              <span class="zoom-hint" data-i18n="zoom_hint">双击放大</span>
+              <button class="small zoom-btn" data-zoom="rgb" title="Fullscreen Zoom / 双击或点击放大">⛶</button>
             </div>
           </div>
-          <div class="viewport-body" title="双击放大 (Double-click to zoom)">
+          <div class="viewport-body" title="Double-click to zoom / 双击放大">
             <img id="img-rgb" alt="RGB" style="display:none;" />
-            <div id="ph-rgb" class="placeholder">Waiting for RGB...</div>
+            <div id="ph-rgb" class="placeholder" data-i18n="ph_rgb">Waiting for RGB... 等待彩图</div>
           </div>
         </div>
         <div class="card" data-zoom-channel="depth">
           <div class="card-head">
-            <span>Depth Turbo (0.4-4.0m)</span>
+            <span data-i18n="vp_depth_title" data-tip="vp_depth">Depth Turbo 深度 (0.4-4.0m)</span>
             <div class="actions">
-              <span class="zoom-hint">双击放大</span>
-              <button class="small zoom-btn" data-zoom="depth" title="双击或点击放大 (Fullscreen Zoom)">⛶</button>
+              <span class="zoom-hint" data-i18n="zoom_hint">双击放大</span>
+              <button class="small zoom-btn" data-zoom="depth" title="Fullscreen Zoom / 双击或点击放大">⛶</button>
             </div>
           </div>
-          <div class="viewport-body" title="双击放大 (Double-click to zoom)">
+          <div class="viewport-body" title="Double-click to zoom / 双击放大">
             <img id="img-depth" alt="Depth" style="display:none;" />
-            <div id="ph-depth" class="placeholder">Waiting for Depth...</div>
+            <div id="ph-depth" class="placeholder" data-i18n="ph_depth">Waiting for Depth... 等待深度</div>
           </div>
         </div>
         <div class="card" data-zoom-channel="ir">
           <div class="card-head">
-            <span>850nm IR / Speckle</span>
+            <span data-i18n="vp_ir_title" data-tip="vp_ir">850nm IR 散斑红外</span>
             <div class="actions">
-              <span class="zoom-hint">双击放大</span>
-              <button class="small zoom-btn" data-zoom="ir" title="双击或点击放大 (Fullscreen Zoom)">⛶</button>
+              <span class="zoom-hint" data-i18n="zoom_hint">双击放大</span>
+              <button class="small zoom-btn" data-zoom="ir" title="Fullscreen Zoom / 双击或点击放大">⛶</button>
             </div>
           </div>
-          <div class="viewport-body" title="双击放大 (Double-click to zoom)">
+          <div class="viewport-body" title="Double-click to zoom / 双击放大">
             <img id="img-ir" alt="IR" style="display:none;" />
-            <div id="ph-ir" class="placeholder">IR stream inactive</div>
+            <div id="ph-ir" class="placeholder" data-i18n="ph_ir">IR stream inactive 红外未开启</div>
           </div>
         </div>
         <div class="card" data-zoom-channel="doa">
           <div class="card-head">
-            <span>Dual-Mic DOA Radar</span>
+            <span data-i18n="vp_doa_title" data-tip="vp_doa">Dual-Mic DOA 声源雷达</span>
             <div class="actions">
-              <button id="btn-doa-auto" class="small" aria-pressed="false" title="Toggle live DOA auto-polling (~1.2s)">Auto</button>
-              <button id="btn-doa" class="small" title="Poll acoustic DOA once">Poll</button>
-              <button class="small zoom-btn" data-zoom="doa" title="双击或点击放大 (Fullscreen Zoom)">⛶</button>
+              <button id="btn-doa-auto" class="small" aria-pressed="false" title="Toggle live DOA auto-polling (~1.2s) / 自动轮询声源" data-i18n="btn_doa_auto">Auto</button>
+              <button id="btn-doa" class="small" title="Poll acoustic DOA once / 单次采样声源" data-i18n="btn_doa_poll">Poll</button>
+              <button class="small zoom-btn" data-zoom="doa" title="Fullscreen Zoom / 双击或点击放大">⛶</button>
             </div>
           </div>
-          <div class="viewport-body" title="双击放大 (Double-click to zoom)">
+          <div class="viewport-body" title="Double-click to zoom / 双击放大">
             <div class="radar-wrap">
               <canvas id="doa-canvas" width="240" height="125"></canvas>
               <div id="doa-meta" class="doa-meta">az: -- &deg; | conf: -- | L/R: --/-- dBFS</div>
@@ -807,31 +1129,31 @@ def _studio_html() -> str:
 
     <aside class="sidebar">
       <div class="ctrl-group">
-        <div class="ctrl-title">Optical Actuators</div>
+        <div class="ctrl-title" data-i18n="grp_optical">Optical Actuators 光学执行器</div>
         <div class="row">
-          <span>850nm Laser Projector</span>
-          <div class="btn-row" style="width:140px;">
+          <span data-i18n="lbl_laser" data-tip="laser">850nm Laser 散斑激光</span>
+          <div class="btn-row" style="width:132px;flex-shrink:0;">
             <button id="btn-laser-on">ON</button>
             <button id="btn-laser-off">OFF</button>
           </div>
         </div>
         <div class="row">
-          <span>LDP Safety Interlock</span>
-          <div class="btn-row" style="width:140px;">
+          <span data-i18n="lbl_ldp" data-tip="ldp">LDP 护眼联锁</span>
+          <div class="btn-row" style="width:132px;flex-shrink:0;">
             <button id="btn-ldp-on">ON</button>
             <button id="btn-ldp-off">OFF</button>
           </div>
         </div>
         <div class="row">
-          <span>Depth Precision</span>
-          <div class="btn-row" style="width:140px;">
+          <span data-i18n="lbl_precision" data-tip="precision">Depth Precision 深度精度</span>
+          <div class="btn-row" style="width:132px;flex-shrink:0;">
             <button id="btn-prec-100">100&micro;m</button>
             <button id="btn-prec-1mm">1mm</button>
           </div>
         </div>
         <div class="row">
-          <span>IR Stream</span>
-          <div class="btn-row" style="width:140px;">
+          <span data-i18n="lbl_irstream" data-tip="irstream">IR Stream 红外流</span>
+          <div class="btn-row" style="width:132px;flex-shrink:0;">
             <button id="btn-ir-on">ON</button>
             <button id="btn-ir-off">OFF</button>
           </div>
@@ -839,49 +1161,67 @@ def _studio_html() -> str:
       </div>
 
       <div class="ctrl-group">
-        <div class="ctrl-title">Sensor Gain &amp; Exposure</div>
+        <div class="ctrl-title" data-i18n="grp_gain">Sensor Gain &amp; Exposure 增益与曝光</div>
         <div class="row">
-          <span>IR Gain</span>
+          <span data-i18n="lbl_irgain" data-tip="irgain" style="white-space:nowrap;">IR Gain 增益</span>
           <input id="sl-ir-gain" type="range" min="100" max="600" step="10" value="200" />
           <span id="val-ir-gain" class="val">200</span>
         </div>
         <div class="row">
-          <span>IR Exposure</span>
+          <span data-i18n="lbl_irexp" data-tip="irexp" style="white-space:nowrap;">IR Exposure 曝光</span>
           <input id="sl-ir-exp" type="range" min="1" max="50000" step="50" value="1000" />
           <span id="val-ir-exp" class="val">1000</span>
         </div>
         <div class="row">
-          <span>Dual-Mic Gain</span>
+          <span data-i18n="lbl_micgain" data-tip="micgain" style="white-space:nowrap;">Mic Gain 麦增益</span>
           <input id="sl-mic-gain" type="range" min="0" max="60" step="1" value="24" />
           <span id="val-mic-gain" class="val">24 dB</span>
         </div>
-        <button id="btn-apply-gains">Apply Gain / Exposure</button>
+        <button id="btn-apply-gains" data-i18n="btn_apply_gains">Apply 应用参数</button>
       </div>
 
       <div class="ctrl-group">
-        <div class="ctrl-title">Active vs Passive IR Snapshot</div>
-        <button id="btn-ir-compare" class="primary">Capture Speckle vs NIR</button>
-        <img id="img-ir-compare" class="preview-img" alt="IR Comparison" title="双击放大 (Double-click to zoom)" />
-        <div id="box-ir-compare" class="status-box">Ready.</div>
+        <div class="ctrl-title" data-i18n="grp_ir_compare" data-tip="ircompare">Active vs Passive IR 散斑对比</div>
+        <button id="btn-ir-compare" class="primary" data-i18n="btn_ir_compare">Capture 散斑对比</button>
+        <img id="img-ir-compare" class="preview-img" alt="IR Comparison" title="Double-click to zoom / 双击放大" />
+        <div id="box-ir-compare" class="status-box" data-i18n="status_ready">Ready.</div>
       </div>
 
       <div class="ctrl-group">
-        <div class="ctrl-title">3D Perception Engines</div>
+        <div class="ctrl-title" data-i18n="grp_perception">3D Perception Engines 3D感知</div>
         <div class="btn-row">
-          <button id="btn-liveness" class="primary">Face Liveness</button>
-          <button id="btn-body">Body 3D Scan</button>
+          <button id="btn-liveness" class="primary" data-i18n="btn_liveness" data-tip="liveness">Face Liveness 3D活体</button>
+          <button id="btn-body" data-i18n="btn_body" data-tip="body3d">Body 3D 骨骼体感</button>
         </div>
-        <img id="img-perception" class="preview-img" alt="Perception Result" title="双击放大 (Double-click to zoom)" />
-        <div id="box-perception" class="status-box">Ready.</div>
+        <img id="img-perception" class="preview-img" alt="Perception Result" title="Double-click to zoom / 双击放大" />
+        <div id="box-perception" class="status-box" data-i18n="status_ready">Ready.</div>
       </div>
 
       <div class="ctrl-group">
-        <div class="ctrl-title">Device Telemetry</div>
-        <button id="btn-refresh-tel" class="small">Refresh Telemetry</button>
+        <div class="ctrl-title" data-i18n="grp_telemetry" data-tip="telemetry">Device Telemetry 设备遥测</div>
+        <button id="btn-refresh-tel" class="small" data-i18n="btn_refresh_tel">Refresh 刷新遥测</button>
         <div id="box-telemetry" class="status-box">Loading...</div>
       </div>
     </aside>
   </main>
+</div>
+
+<div id="pro-tooltip" role="tooltip" aria-hidden="true"></div>
+
+<div id="glossary-modal" class="glossary-modal" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="glossary-dialog">
+    <div class="glossary-header">
+      <div class="glossary-title-wrap">
+        <span class="glossary-title" data-i18n="glossary_title">📖 术语速查词典 // Hardware Glossary</span>
+        <span id="glossary-count" class="glossary-count">25 terms</span>
+      </div>
+      <button id="glossary-close" class="small" type="button" title="Close (Esc)">&#10005; Close</button>
+    </div>
+    <div class="glossary-search-bar">
+      <input id="glossary-search" type="search" placeholder="搜索术语 / 缩写 / 物理概念 / 调参关键词 (e.g. SKEW, LDP, TDOA, 降噪, 散斑)..." autocomplete="off" />
+    </div>
+    <div id="glossary-list" class="glossary-grid"></div>
+  </div>
 </div>
 
 <div id="zoom-modal" class="zoom-modal" role="dialog" aria-modal="true" aria-hidden="true">
@@ -899,7 +1239,7 @@ def _studio_html() -> str:
         <button id="zoom-close" class="small" title="Close (Esc / Double-click)">&#10005; Close</button>
       </div>
     </div>
-    <div id="zoom-body" class="zoom-body" title="双击关闭 (Double-click to close)">
+    <div id="zoom-body" class="zoom-body" title="Double-click to close / 双击关闭">
       <img id="zoom-img" alt="Zoomed View" />
       <div id="zoom-doa-wrap">
         <canvas id="zoom-doa-canvas" width="680" height="360"></canvas>
@@ -907,12 +1247,435 @@ def _studio_html() -> str:
       </div>
       <div id="zoom-placeholder" class="placeholder" style="display:none;font-size:13px;">Waiting for frame...</div>
     </div>
-    <div class="zoom-footer">Double-click / Esc / Backdrop to close &middot; &larr;/&rarr; or 1-4 to switch live channels</div>
+    <div class="zoom-footer" data-i18n="zoom_footer">Double-click / Esc / Backdrop to close &middot; &larr;/&rarr; or 1-4 to switch live channels</div>
   </div>
 </div>
 
 <script type="module">
   const el = (id) => document.getElementById(id);
+
+  // ---------------- Pro Tri-Mode Bilingual Dictionary & Physics Tooltips ----------------
+  const LANG_STORAGE_KEY = 'orbbec_lang_mode';
+  const I18N = {
+    pill_fps:       { bi: 'FPS 帧率', en: 'FPS', zh: '帧率' },
+    pill_pts:       { bi: 'PTS 点云数', en: 'PTS', zh: '点云数' },
+    pill_ctr:       { bi: 'CTR 中心距', en: 'CTR', zh: '中心距' },
+    pill_valid:     { bi: 'VALID 有效率', en: 'VALID', zh: '有效率' },
+    pill_skew:      { bi: 'SKEW 同步差', en: 'SKEW', zh: '同步差' },
+    pill_mode:      { bi: 'MODE 精度', en: 'MODE', zh: '精度模式' },
+    btn_glossary:   { bi: '📖 词典', en: '📖 Glossary', zh: '📖 词典' },
+    pc_title:       { bi: '3D Metric Point Cloud 点云 (mm)', en: 'Interactive 3D Metric Point Cloud (mm)', zh: '交互式 3D 公制点云 (mm)' },
+    opt_d1:         { bi: '1x Full 全量 (~285k pts)', en: 'Density: 1x Full (~285k pts)', zh: '密度: 1x 全量 (~285k 点)' },
+    opt_d2:         { bi: '2x High 高密 (~71k pts)', en: 'Density: 2x High (~71k pts)', zh: '密度: 2x 高密 (~71k 点)' },
+    opt_d3:         { bi: '3x Fast 流畅 (~31k pts)', en: 'Density: 3x Fast (~31k pts)', zh: '密度: 3x 流畅 (~31k 点)' },
+    lbl_denoise:    { bi: 'Denoise 时域降噪', en: 'Denoise', zh: '时域降噪' },
+    opt_c_auto:     { bi: 'Color: Auto 自动夜视', en: 'Color: Auto (Dark Night-Vision)', zh: '着色: 自动夜视增强' },
+    opt_c_rgb:      { bi: 'Color: RGB 真彩', en: 'Color: True RGB', zh: '着色: 真实 RGB' },
+    opt_c_depth:    { bi: 'Color: Turbo 深度热图', en: 'Color: 3D Depth Heatmap', zh: '着色: 3D 深度热力图' },
+    lbl_ptsize:     { bi: 'Pt Size 点径', en: 'Pt Size', zh: '点径' },
+    btn_reset_view: { bi: 'Reset 复位', en: 'Reset View', zh: '复位视角' },
+    pc_overlay:     { bi: 'Drag 旋转 · Scroll 缩放 · Right-drag 平移', en: 'Drag: Orbit · Scroll: Zoom · Right-drag: Pan', zh: '左键拖动: 旋转 · 滚轮: 缩放 · 右键拖动: 平移' },
+    vp_rgb_title:   { bi: 'RGB UVC 彩图', en: 'RGB UVC Stream', zh: 'RGB 彩色视频流' },
+    vp_depth_title: { bi: 'Depth Turbo 深度 (0.4-4.0m)', en: 'Depth Turbo (0.4-4.0m)', zh: '深度伪彩图 (0.4-4.0m)' },
+    vp_ir_title:    { bi: '850nm IR 散斑红外', en: '850nm IR / Speckle', zh: '850nm 红外散斑图' },
+    vp_doa_title:   { bi: 'Dual-Mic DOA 声源雷达', en: 'Dual-Mic DOA Radar', zh: '双麦声源定位雷达' },
+    zoom_hint:      { bi: '双击放大', en: 'Dbl-click', zh: '双击放大' },
+    ph_rgb:         { bi: 'Waiting for RGB... 等待彩图', en: 'Waiting for RGB...', zh: '等待 RGB 视频流...' },
+    ph_depth:       { bi: 'Waiting for Depth... 等待深度', en: 'Waiting for Depth...', zh: '等待深度流...' },
+    ph_ir:          { bi: 'IR stream inactive 红外未开启', en: 'IR stream inactive', zh: '红外流未开启' },
+    btn_doa_auto:   { bi: 'Auto', en: 'Auto', zh: '自动' },
+    btn_doa_poll:   { bi: 'Poll', en: 'Poll', zh: '采样' },
+    grp_optical:    { bi: 'Optical Actuators 光学执行器', en: 'Optical Actuators', zh: '光学执行器' },
+    lbl_laser:      { bi: '850nm Laser 散斑激光', en: '850nm Laser Projector', zh: '850nm 散斑激光投射器' },
+    lbl_ldp:        { bi: 'LDP 护眼联锁', en: 'LDP Safety Interlock', zh: 'LDP 近距护眼联锁' },
+    lbl_precision:  { bi: 'Depth Precision 深度精度', en: 'Depth Precision', zh: '深度量化精度' },
+    lbl_irstream:   { bi: 'IR Stream 红外流', en: 'IR Stream', zh: '红外原始流' },
+    grp_gain:       { bi: 'Sensor Gain & Exposure 增益与曝光', en: 'Sensor Gain & Exposure', zh: '传感器增益与曝光' },
+    lbl_irgain:     { bi: 'IR Gain 增益', en: 'IR Gain', zh: '红外增益' },
+    lbl_irexp:      { bi: 'IR Exposure 曝光', en: 'IR Exposure', zh: '红外曝光' },
+    lbl_micgain:    { bi: 'Mic Gain 麦增益', en: 'Dual-Mic Gain', zh: '双麦输入增益' },
+    btn_apply_gains:{ bi: 'Apply 应用参数', en: 'Apply Gain / Exposure', zh: '应用增益与曝光' },
+    grp_ir_compare: { bi: 'Active vs Passive IR 散斑对比', en: 'Active vs Passive IR Snapshot', zh: '主动散斑 vs 被动红外对比' },
+    btn_ir_compare: { bi: 'Capture 散斑对比', en: 'Capture Speckle vs NIR', zh: '抓拍散斑对比图' },
+    grp_perception: { bi: '3D Perception Engines 3D感知', en: '3D Perception Engines', zh: '3D 空间感知引擎' },
+    btn_liveness:   { bi: 'Face Liveness 3D活体', en: 'Face Liveness', zh: '3D 人脸活体' },
+    btn_body:       { bi: 'Body 3D 骨骼体感', en: 'Body 3D Scan', zh: '3D 骨骼体感' },
+    grp_telemetry:  { bi: 'Device Telemetry 设备遥测', en: 'Device Telemetry', zh: '设备遥测状态' },
+    btn_refresh_tel:{ bi: 'Refresh 刷新遥测', en: 'Refresh Telemetry', zh: '刷新遥测' },
+    status_ready:   { bi: 'Ready 就绪', en: 'Ready.', zh: '就绪。' },
+    glossary_title: { bi: '📖 术语速查词典 // Hardware Glossary', en: '📖 Hardware Physics Glossary', zh: '📖 硬件物理术语速查词典' },
+    zoom_footer:    { bi: 'Double-click / Esc 关闭 · ←/→ 或 1-4 切换实时通道', en: 'Double-click / Esc / Backdrop to close · ←/→ or 1-4 to switch live channels', zh: '双击 / Esc / 点击背景关闭 · ←/→ 或数字键 1-4 切换实时通道' },
+  };
+
+  const GLOSSARY = {
+    fps: {
+      cat: 'Telemetry',
+      head: 'FPS — Frames Per Second (帧率)',
+      zhSub: '前端实时点云推送与解码帧率',
+      phys: '衡量每秒通过 WebSocket 从 Astra Pro 同步抓取并传输到浏览器渲染的帧数，受 USB 带宽、stride 点云抽稀及网络解码耗时共同限制。',
+      guide: '健康范围：8–15 Hz（WebGL 默认节流至 ~12 Hz）；若低于 5 Hz，可将 Density 切换为 3x Fast。',
+    },
+    pts: {
+      cat: 'Telemetry',
+      head: 'PTS — Valid 3D Point Count (有效点云数)',
+      zhSub: '当前帧三维空间有效顶点数量',
+      phys: '深度图经针孔内参 (fx, fy, cx, cy) 反投影到 250–6000 mm 空间后的三维点总数。无效黑洞像素与超距噪点会被剔除。',
+      guide: '参考值：1x ≈ 200k–285k、2x ≈ 50k–75k、3x ≈ 20k–35k；若过低说明场景过近/过远或激光被遮挡。',
+    },
+    ctr: {
+      cat: 'Telemetry',
+      head: 'CTR — Center Patch Median Depth (中心距)',
+      zhSub: '画面正中区域鲁棒中值距离 (mm)',
+      phys: '取深度图中心 17×17 像素窗口内所有大于 0 的有效深度，计算中位数以屏蔽孤立飞点，直观反映正对镜头的目标距离。',
+      guide: 'Astra Pro 黄金测距区：600–2500 mm（最近物理盲区约 400–500 mm，过近会显示为 --）。',
+    },
+    valid: {
+      cat: 'Telemetry',
+      head: 'VALID — Valid Depth Coverage Ratio (有效率)',
+      zhSub: '整帧深度图中成功解算的像素占比',
+      phys: '结构光三角测距必须在红外画面上匹配到 850nm 散斑图案；镜面反光、深黑吸光织物、强阳光直射或超出量程区域会解码失败变为 0。',
+      guide: '室内常规场景：65%–95%。若骤降到 <40%，请检查是否开启了激光器或正对强红外光源/窗户。',
+    },
+    skew: {
+      cat: 'Telemetry',
+      head: 'SKEW — RGB-Depth Timestamp Skew (同步差)',
+      zhSub: '彩图与深度帧的时间戳偏差 (ms)',
+      phys: 'Astra Pro 的深度传感器 (OpenNI2 2bc5:0403) 与彩色镜头 (UVC 2bc5:0501) 是两条独立 USB 硬件链路，依赖主机单调时钟配对。',
+      guide: '健康范围：< 16 ms（半帧以内），< 35 ms 仍属可用。快速运动时偏差越低，RGB 贴图越不会重影。',
+    },
+    mode: {
+      cat: 'Telemetry',
+      head: 'MODE — Depth Quantization Mode (量化模式)',
+      zhSub: '当前激活的深度流分辨率单位',
+      phys: '反映当前 OpenNI2 深度通道输出的原生数值单位：100um 为 0.1 mm 亚毫米级精细编码，1mm 为标准毫米级远距编码。',
+      guide: '近景活体/建模用 100um（上限约 6.5m）；远距房间扫描用 1mm（抗溢出范围更大）。',
+    },
+    density: {
+      cat: '3D Viewer',
+      head: 'Stride / Density — Spatial Subsampling (点云抽稀)',
+      zhSub: '行/列隔点采样倍率 (1x / 2x / 3x)',
+      phys: 'stride=1 逐像素反投影（全量 640×480 最多 ~307k 点）；stride=2 每隔 2 像素取 1 点（点数降至 1/4）；stride=3 降至 1/9，显著降低带宽与 GPU 顶点压力。',
+      guide: '桌面交互默认 2x High（画质与流畅平衡）；静态精细查看切 1x，远程弱网或核显切 3x。',
+    },
+    denoise: {
+      cat: '3D Viewer',
+      head: 'Denoise — Edge-Preserving Temporal EMA (时域降噪)',
+      zhSub: '保边多帧指数滑动平均滤波',
+      phys: '仅当连续两帧深度均有效且差值 |ΔZ| < 40 mm 时，按 0.30×当前帧 + 0.70×历史帧融合，抑制静态散斑抖动同时避免物体边缘拖影。',
+      guide: '静态建模/测距建议开启；高速挥手测试若感觉略有延迟，可取消勾选观察原始噪点。',
+    },
+    colormode: {
+      cat: '3D Viewer',
+      head: 'Color Mode — Point Cloud Shader Mapping (点云着色)',
+      zhSub: '自动暗场夜视 / 真实 RGB / Turbo 热图',
+      phys: 'Auto 模式采样点云平均亮度，若 RGB 平均亮度 < 24（暗场/关灯）自动切换为近暖远冷的 Turbo 深度伪彩，否则使用真实彩色纹理。',
+      guide: '全黑夜视环境推荐 Auto 或 Depth Heatmap，仍可看清 3D 几何；强光下用 True RGB。',
+    },
+    ptsize: {
+      cat: '3D Viewer',
+      head: 'Pt Size — WebGL Point Attenuation (点径)',
+      zhSub: '三维空间每个顶点的屏幕像素尺寸',
+      phys: '控制 Three.js PointsMaterial 的透视衰减点大小 (sizeAttenuation)，放大点径可填补稀疏采样缝隙，缩小则可看清锐利曲面边缘。',
+      guide: '1x 全量建议 1.5–2.0；2x 高密建议 2.5；3x 流畅建议 3.5–4.5。',
+    },
+    vp_rgb: {
+      cat: 'Viewport',
+      head: 'RGB UVC — HD Color Camera (2bc5:0501)',
+      zhSub: '独立 USB UVC 1.00 MJPG 彩色视频流',
+      phys: '与红外深度基线水平相距约 25 mm 的独立彩色镜头，通过 Linux V4L2 / UVC 驱动以 MJPG 压缩格式传输 640×480 图像，供纹理贴图与 AI 检测使用。',
+      guide: '双击可全屏放大。暗场下彩图发黑属正常物理现象，但 850nm 深度与红外依然工作。',
+    },
+    vp_depth: {
+      cat: 'Viewport',
+      head: 'Depth Turbo — Metric Z-Map (0.4–4.0 m)',
+      zhSub: 'Turbo 科学伪彩编码的物理距离图',
+      phys: '将公制深度 Z 值线性映射到感知均匀的 Turbo 色带（近处红黄、中距青绿、远处深蓝），纯黑区域表示无效空洞（遮挡/反光/超量程）。',
+      guide: '可快速判断有效测距范围与物体前后层次；双击放大查看细节与实时统计。',
+    },
+    vp_ir: {
+      cat: 'Viewport',
+      head: '850nm IR — Active DOE Speckle / Passive NIR',
+      zhSub: 'CLAHE 增强后的近红外散斑实拍画面',
+      phys: '传感器前端装有 850nm 窄带滤光片，仅透过主动激光散斑与环境近红外光。开启激光时可见高对比度伪随机散斑点阵，用于立体视差解码。',
+      guide: '若画面全黑或无颗粒感，检查 Laser 是否为 ON、IR Gain/Exposure 是否过低。',
+    },
+    vp_doa: {
+      cat: 'Viewport',
+      head: 'DOA / TDOA — GCC-PHAT Dual-Mic Radar',
+      zhSub: '广义互相关相位变换双麦声源定位雷达',
+      phys: '通过左右麦克风接收声波的微秒级到达时间差 (TDOA, µs)，经频带限制 16 倍插值 GCC-PHAT 算法解算声源方位角 (-90° 到 +90°) 与峰值置信度。',
+      guide: '拍手或说话可实时观测指针偏转与 L/R dBFS 电平；双击放大打开高精度雷达与频谱遥测。',
+    },
+    laser: {
+      cat: 'Actuator',
+      head: '850nm Laser — VCSEL + DOE Speckle & MX400 APC',
+      zhSub: '主动红外结构光激光投射器',
+      phys: '通过衍射光学元件 (DOE) 将 850nm 不可见激光投射为高密度散斑图样。MX400 固件带有自动功率控制 (APC) 看门狗 (~250ms)，关断后需抑制重燃以防误亮。',
+      guide: '日常 3D 测距必须保持 ON；仅在做被动红外对比或纯暗场调试时临时设为 OFF。',
+    },
+    ldp: {
+      cat: 'Actuator',
+      head: 'LDP — Laser Distance Protection Interlock',
+      zhSub: '激光近距护眼安全联锁 (OBEXTENSION_ID=13)',
+      phys: '硬件级近场保护机制：当人眼或物体异常贴近激光发射窗口时，固件自动触发降功率或熄灭激光，满足 Class 1 人眼安全规范。',
+      guide: '常规使用强烈建议保持 ON！仅在短时近距实验/调试确认安全时临时关闭。',
+    },
+    precision: {
+      cat: 'Actuator',
+      head: 'Depth Precision — 100µm (0.1mm) vs 1mm',
+      zhSub: '亚毫米高精编码与标准毫米编码切换',
+      phys: 'uint16 最大值 65535：100µm 模式下每单位代表 0.1 mm（上限 ~6.55 m，消除 1mm 阶梯效应）；1mm 模式下每单位 1 mm（理论量程更远）。',
+      guide: '人脸活体检测、桌面物体重建推荐 100µm；超大空间全景扫描可切 1mm。',
+    },
+    irstream: {
+      cat: 'Actuator',
+      head: 'IR Stream — Raw 16-bit Infrared Channel',
+      zhSub: '控制 OpenNI2 原始红外流启停',
+      phys: '决定底层驱动是否持续拉取 16-bit 红外散斑图像。部分 PrimeSense/MX400 固件对并发流较敏感，关闭 IR 流可释放少量 USB 带宽。',
+      guide: '需要查看散斑图、活体红外材质核验或做对比抓拍时保持 ON。',
+    },
+    irgain: {
+      cat: 'Sensor',
+      head: 'IR Gain — CMOS Analog/PGA Gain (100–600)',
+      zhSub: '红外成像传感器信号放大增益',
+      phys: '放大光电二极管输出的模拟电压信号。提高增益可在远距或深色物体表面提亮散斑，但会同步放大底噪与热噪点。',
+      guide: '室内常规 150–250；远距暗场景可适当提至 300–450；避免过曝导致散斑连成白块。',
+    },
+    irexp: {
+      cat: 'Sensor',
+      head: 'IR Exposure — Shutter Integration Time',
+      zhSub: '红外感光器快门积分曝光时长',
+      phys: '控制每个像素收集 850nm 光子的时间长度。相比单纯拉高 Gain，适度增加曝光能带来更干净的信噪比，但过长会导致运动模糊。',
+      guide: '推荐 800–2500；调整滑块后请点击 Apply 应用参数使硬件寄存器生效。',
+    },
+    micgain: {
+      cat: 'Audio',
+      head: 'Dual-Mic Gain — ALSA Capture Gain (dB / dBFS)',
+      zhSub: '机载双麦克风阵列硬件采集增益',
+      phys: '调节 Linux ALSA 音频输入通道的分贝放大倍数。电平以 dBFS（相对满量程分贝，0 dBFS 为削波上限）计量。',
+      guide: '建议 20–36 dB；若 Peak 频繁逼近 0 dBFS 说明爆音失真，请调低以保 GCC-PHAT 精度。',
+    },
+    ircompare: {
+      cat: 'Analysis',
+      head: 'Active vs Passive IR — Speckle Contrast & lapE',
+      zhSub: '主动散斑对比度与拉普拉斯高频能量对比',
+      phys: '自动拍摄激光 ON 与 OFF 两帧红外图并计算：Speckle Contrast = std/mean（散斑归一化起伏）与 Laplacian Energy（二阶导数高频锐度能量），量化激光结构光贡献。',
+      guide: '健康设备比值 (lapE ratio) 通常远大于 2x–10x；若接近 1x，说明激光器未正常点亮或被强光淹没。',
+    },
+    liveness: {
+      cat: 'AI 3D',
+      head: 'Face Liveness — 5-Cue 3D Anti-Spoofing Gate',
+      zhSub: '五重几何与材质 3D 活体防伪引擎',
+      phys: '联合验证：① 有效距离与深度覆盖率；② 姿态无关 SVD 平面拟合残差 RMS；③ 鼻尖-脸颊三维隆起度；④ 双轴二次曲面 Hessian 曲率（防弯曲纸片）；⑤ 850nm 皮肤红外反射特征。',
+      guide: '真人正对 50–100 cm 通常通过；手机屏幕/打印照片（平面或单轴柱面）会被几何残差拦截。',
+    },
+    body3d: {
+      cat: 'AI 3D',
+      head: 'Body 3D — 2-Step Parallax Lift & 1€ Filter',
+      zhSub: '两步视差迭代 3D 骨骼与一欧元速度自适应滤波',
+      phys: '将 MediaPipe 2D 姿态关键点经 RGB-Depth 外参做 2 步迭代视差修正，升维到真实公制毫米坐标系，再用速度自适应 1€ Filter 平滑抖动并计算肘/肩三维夹角。',
+      guide: '建议全身或上半身置于 1.0–2.8 m 范围内；支持识别举手 (hand_raised) 等空间手势。',
+    },
+    telemetry: {
+      cat: 'Hardware',
+      head: 'Device Telemetry — USB VID/PID & Firmware',
+      zhSub: '底层硬件身份、固件版本与寄存器快照',
+      phys: '直接从 OpenNI2 与 UVC/ALSA 子系统读取序列号、固件版本 (如 5.8.22)、USB ID (2bc5:0403)、激光/LDP 开关状态以及当前曝光增益寄存器值。',
+      guide: '排查断流、激光状态不同步或核验参数是否真正写入芯片时，先点击 Refresh 刷新遥测。',
+    },
+  };
+
+  const GLOSSARY_ORDER = [
+    'fps', 'pts', 'ctr', 'valid', 'skew', 'mode',
+    'density', 'denoise', 'colormode', 'ptsize',
+    'vp_rgb', 'vp_depth', 'vp_ir', 'vp_doa',
+    'laser', 'ldp', 'precision', 'irstream',
+    'irgain', 'irexp', 'micgain',
+    'ircompare', 'liveness', 'body3d', 'telemetry',
+  ];
+
+  const ZOOM_META_TITLES = {
+    rgb:        { bi: 'RGB UVC 彩图', en: 'RGB UVC Stream', zh: 'RGB 彩色视频流' },
+    depth:      { bi: 'Depth Turbo 深度 (0.4-4.0m)', en: 'Depth Turbo (0.4-4.0m)', zh: '深度伪彩图 (0.4-4.0m)' },
+    ir:         { bi: '850nm IR 散斑红外', en: '850nm IR / Speckle', zh: '850nm 红外散斑图' },
+    doa:        { bi: 'Dual-Mic DOA 声源雷达', en: 'Dual-Mic DOA Radar', zh: '双麦声源定位雷达' },
+    'ir-compare': { bi: 'IR Speckle vs NIR 散斑对比', en: 'IR Speckle vs Passive NIR', zh: '主动散斑 vs 被动红外对比' },
+    perception: { bi: '3D Perception 感知快照', en: '3D Perception Snapshot', zh: '3D 空间感知快照' },
+  };
+
+  let currentLang = 'bi';
+  try {
+    const saved = localStorage.getItem(LANG_STORAGE_KEY);
+    if (saved === 'bi' || saved === 'en' || saved === 'zh') currentLang = saved;
+  } catch (_) {}
+
+  function getZoomTitle(mode) {
+    const entry = ZOOM_META_TITLES[mode];
+    if (!entry) return (mode || '').toUpperCase();
+    return entry[currentLang] || entry.bi;
+  }
+
+  function applyLanguage(mode) {
+    currentLang = (mode === 'en' || mode === 'zh') ? mode : 'bi';
+    try { localStorage.setItem(LANG_STORAGE_KEY, currentLang); } catch (_) {}
+    document.querySelectorAll('#lang-mode button[data-lang]').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-lang') === currentLang);
+    });
+    document.querySelectorAll('[data-i18n]').forEach((node) => {
+      const key = node.getAttribute('data-i18n');
+      const entry = I18N[key];
+      if (!entry) return;
+      node.textContent = entry[currentLang] || entry.bi;
+    });
+    if (zoomMode) {
+      el('zoom-title').textContent = getZoomTitle(zoomMode);
+    }
+    const gSearch = el('glossary-search');
+    if (gSearch) {
+      gSearch.placeholder = currentLang === 'en'
+        ? 'Search acronym, term, physics, or tuning tip (e.g. SKEW, LDP, TDOA, denoise)...'
+        : '搜索术语 / 缩写 / 物理概念 / 调参关键词 (e.g. SKEW, LDP, TDOA, 降噪, 散斑)...';
+    }
+  }
+
+  document.querySelectorAll('#lang-mode button[data-lang]').forEach((btn) => {
+    btn.addEventListener('click', () => applyLanguage(btn.getAttribute('data-lang')));
+  });
+  applyLanguage(currentLang);
+
+  // ---------------- Interactive Floating Dark-Glass Tooltip ----------------
+  const proTooltip = el('pro-tooltip');
+  let activeTipTarget = null;
+
+  function escapeHtml(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function positionTooltip(target) {
+    if (!target || !proTooltip.classList.contains('visible')) return;
+    const rect = target.getBoundingClientRect();
+    const tw = proTooltip.offsetWidth || 300;
+    const th = proTooltip.offsetHeight || 120;
+    const pad = 10;
+    let left = rect.left + rect.width * 0.5 - tw * 0.5;
+    left = Math.max(pad, Math.min(window.innerWidth - tw - pad, left));
+    let top = rect.bottom + 8;
+    if (top + th > window.innerHeight - pad) {
+      top = rect.top - th - 8;
+    }
+    if (top < pad) {
+      top = Math.max(pad, window.innerHeight - th - pad);
+    }
+    proTooltip.style.left = `${Math.round(left)}px`;
+    proTooltip.style.top = `${Math.round(top)}px`;
+  }
+
+  function showTooltip(target) {
+    const key = target.getAttribute('data-tip');
+    const info = GLOSSARY[key];
+    if (!info) return;
+    activeTipTarget = target;
+    proTooltip.innerHTML =
+      `<div class="tip-head">${escapeHtml(info.head)}</div>` +
+      `<div class="tip-row"><span class="tip-tag phys">物理原理</span><span class="tip-text">${escapeHtml(info.phys)}</span></div>` +
+      `<div class="tip-row"><span class="tip-tag guide">实机参考 / 调参</span><span class="tip-guide-text">${escapeHtml(info.guide)}</span></div>`;
+    proTooltip.classList.add('visible');
+    proTooltip.setAttribute('aria-hidden', 'false');
+    positionTooltip(target);
+  }
+
+  function hideTooltip() {
+    activeTipTarget = null;
+    proTooltip.classList.remove('visible');
+    proTooltip.setAttribute('aria-hidden', 'true');
+  }
+
+  document.addEventListener('pointerover', (e) => {
+    const target = e.target.closest ? e.target.closest('[data-tip]') : null;
+    if (!target) return;
+    if (target === activeTipTarget) return;
+    showTooltip(target);
+  });
+  document.addEventListener('pointerout', (e) => {
+    if (!activeTipTarget) return;
+    const rel = e.relatedTarget;
+    if (rel && activeTipTarget.contains && activeTipTarget.contains(rel)) return;
+    if (e.target.closest && e.target.closest('[data-tip]') === activeTipTarget) {
+      hideTooltip();
+    }
+  });
+  document.addEventListener('focusin', (e) => {
+    const target = e.target.closest ? e.target.closest('[data-tip]') : null;
+    if (target) showTooltip(target);
+  });
+  document.addEventListener('focusout', () => hideTooltip());
+  window.addEventListener('scroll', hideTooltip, true);
+  window.addEventListener('resize', () => {
+    if (activeTipTarget) positionTooltip(activeTipTarget);
+  });
+
+  // ---------------- Searchable Glossary Modal ----------------
+  const glossaryModal = el('glossary-modal');
+  const glossarySearch = el('glossary-search');
+  const glossaryList = el('glossary-list');
+  const glossaryCount = el('glossary-count');
+
+  function renderGlossaryList(query = '') {
+    const q = query.trim().toLowerCase();
+    const matched = GLOSSARY_ORDER.filter((key) => {
+      const g = GLOSSARY[key];
+      if (!q) return true;
+      return (
+        key.toLowerCase().includes(q) ||
+        g.cat.toLowerCase().includes(q) ||
+        g.head.toLowerCase().includes(q) ||
+        g.zhSub.toLowerCase().includes(q) ||
+        g.phys.toLowerCase().includes(q) ||
+        g.guide.toLowerCase().includes(q)
+      );
+    });
+    glossaryCount.textContent = `${matched.length} / ${GLOSSARY_ORDER.length} terms`;
+    if (matched.length === 0) {
+      glossaryList.innerHTML = `<div class="g-empty">未找到匹配术语 / No matching glossary entries for "${escapeHtml(query)}"</div>`;
+      return;
+    }
+    glossaryList.innerHTML = matched.map((key) => {
+      const g = GLOSSARY[key];
+      return (
+        `<div class="g-card" data-glossary-key="${escapeHtml(key)}">` +
+        `<div class="g-card-top"><span class="g-term">${escapeHtml(g.head)}</span><span class="g-cat">${escapeHtml(g.cat)}</span></div>` +
+        `<div class="g-sub">${escapeHtml(g.zhSub)}</div>` +
+        `<div class="g-phys">${escapeHtml(g.phys)}</div>` +
+        `<div class="g-guide">实机参考 / 调参：${escapeHtml(g.guide)}</div>` +
+        `</div>`
+      );
+    }).join('');
+  }
+
+  function openGlossary() {
+    hideTooltip();
+    renderGlossaryList(glossarySearch.value || '');
+    glossaryModal.classList.add('open');
+    glossaryModal.setAttribute('aria-hidden', 'false');
+    setTimeout(() => { try { glossarySearch.focus(); } catch (_) {} }, 20);
+  }
+
+  function closeGlossary() {
+    glossaryModal.classList.remove('open');
+    glossaryModal.setAttribute('aria-hidden', 'true');
+  }
+
+  el('btn-glossary').addEventListener('click', openGlossary);
+  el('glossary-close').addEventListener('click', closeGlossary);
+  glossaryModal.addEventListener('click', (e) => {
+    if (e.target === glossaryModal) closeGlossary();
+  });
+  glossarySearch.addEventListener('input', () => renderGlossaryList(glossarySearch.value));
+  renderGlossaryList('');
 
   // ---------------- Point Cloud Renderer (Three.js + Canvas2D Fallback) ----------------
   class FallbackCanvas2DRenderer {
@@ -1092,14 +1855,6 @@ def _studio_html() -> str:
 
   // ---------------- Dual-Mic DOA Semicircular Radar ----------------
   const ZOOM_CHANNELS = ['rgb', 'depth', 'ir', 'doa'];
-  const ZOOM_META_TITLES = {
-    rgb: 'RGB UVC Stream',
-    depth: 'Depth Turbo (0.4-4.0m)',
-    ir: '850nm IR / Speckle',
-    doa: 'Dual-Mic DOA Radar',
-    'ir-compare': 'IR Speckle vs Passive NIR',
-    perception: '3D Perception Snapshot',
-  };
   let zoomMode = null;
   let lastFrameMeta = { fps: '--', pts: '--', ctr: '--', val: '--', skew: '--', prec: '--' };
   let lastFrameImgs = { rgb: null, depth: null, ir: null };
@@ -1484,7 +2239,7 @@ def _studio_html() -> str:
     badge.textContent = isLive ? 'LIVE' : 'SNAPSHOT';
     badge.className = isLive ? 'zoom-live-badge' : 'zoom-live-badge snapshot';
 
-    el('zoom-title').textContent = ZOOM_META_TITLES[mode] || mode.toUpperCase();
+    el('zoom-title').textContent = getZoomTitle(mode);
     const chIdx = ZOOM_CHANNELS.indexOf(mode);
     el('zoom-idx').textContent = chIdx >= 0 ? `${chIdx + 1}/${ZOOM_CHANNELS.length}` : 'SNAP';
 
@@ -1512,7 +2267,9 @@ def _studio_html() -> str:
         zoomPh.style.display = 'none';
       } else {
         zoomImg.style.display = 'none';
-        zoomPh.textContent = mode === 'ir' ? 'IR stream inactive' : `Waiting for ${ZOOM_META_TITLES[mode]}...`;
+        zoomPh.textContent = mode === 'ir'
+          ? (I18N.ph_ir[currentLang] || I18N.ph_ir.bi)
+          : `Waiting for ${getZoomTitle(mode)}...`;
         zoomPh.style.display = 'block';
       }
     }
@@ -1849,6 +2606,13 @@ def _studio_html() -> str:
   });
 
   window.addEventListener('keydown', (e) => {
+    if (glossaryModal.classList.contains('open')) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeGlossary();
+      }
+      return;
+    }
     if (!zoomMode) return;
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -1928,7 +2692,7 @@ def create_studio_app(
 
     app = FastAPI(
         title="Orbbec Astra Pro 3D Web Studio",
-        version="0.1.0",
+        version="0.1.3",
         lifespan=lifespan,
     )
     app.state.studio_state = state
