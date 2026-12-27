@@ -95,6 +95,8 @@ class FakeAstraProCamera:
         self.laser = True
         self.ldp = True
         self.ir_enabled = True
+        self.ir_resolution = (1280, 1024)
+        self.ir_fps = 30
         self.ir_gain = 200
         self.ir_exposure = 1200
         self.frame_idx = 0
@@ -132,7 +134,10 @@ class FakeAstraProCamera:
             ir_gain=self.ir_gain,
             ir_exposure=self.ir_exposure,
             registration_supported=False,
-            extra={"precision": self.precision.value},
+            extra={
+                "precision": self.precision.value,
+                "ir_resolution": [self.ir_resolution[0], self.ir_resolution[1]],
+            },
         )
 
     def read_synced(self, timeout_ms: int = 1500) -> SyncedFrameBundle:
@@ -151,6 +156,11 @@ class FakeAstraProCamera:
 
     def set_ir_enabled(self, enabled: bool) -> None:
         self.ir_enabled = enabled
+
+    def set_ir_resolution(self, width: int, height: int, fps: int = 30) -> tuple[int, int]:
+        self.ir_resolution = (int(width), int(height))
+        self.ir_fps = int(fps)
+        return self.ir_resolution
 
     def set_laser(self, enabled: bool) -> bool:
         self.laser = enabled
@@ -350,11 +360,16 @@ def test_studio_index_and_telemetry() -> None:
             "fps", "pts", "ctr", "valid", "skew", "mode",
             "density", "denoise", "colormode", "ptsize",
             "vp_rgb", "vp_depth", "vp_ir", "vp_doa",
-            "laser", "ldp", "precision", "irstream",
+            "laser", "ldp", "precision", "irstream", "irres", "irmode",
             "irgain", "irexp", "micgain",
             "ircompare", "liveness", "body3d", "telemetry",
         ):
             assert f'data-tip="{tip_key}"' in r_home.text, f"Missing data-tip={tip_key}"
+        assert 'id="sel-ir-res"' in r_home.text
+        assert 'id="sel-ir-mode"' in r_home.text
+        assert 'id="ir-res-badge"' in r_home.text
+        assert "1280x1024" in r_home.text
+        assert "ir_mode=" in r_home.text
 
         r_tel = client.get("/api/telemetry")
         assert r_tel.status_code == 200
@@ -377,6 +392,7 @@ def test_studio_control_endpoint(fake_audio_module: dict[str, Any]) -> None:
                 "ldp": False,
                 "precision": "1mm",
                 "ir_enabled": False,
+                "ir_resolution": "1280x1024",
                 "ir_gain": 350,
                 "ir_exposure": 2500,
                 "mic_gain_db": 32.5,
@@ -389,11 +405,23 @@ def test_studio_control_endpoint(fake_audio_module: dict[str, Any]) -> None:
         assert cam.ldp is False
         assert cam.precision == DepthPrecision.MM_1
         assert cam.ir_enabled is False
+        assert cam.ir_resolution == (1280, 1024)
+        assert cam.ir_fps == 30
+        assert body["applied"]["ir_resolution"] == [1280, 1024]
+        assert body["telemetry"]["extra"]["ir_resolution"] == [1280, 1024]
         assert cam.ir_gain == 350
         assert cam.ir_exposure == 2500
         assert fake_audio_module["gain_db"] == 32.5
         assert body["telemetry"]["laser_enabled"] is False
         assert body["telemetry"]["ir_gain"] == 350
+
+        res_res = client.post("/api/control", json={"ir_resolution": "640x480"})
+        assert res_res.status_code == 200
+        assert cam.ir_resolution == (640, 480)
+        assert res_res.json()["applied"]["ir_resolution"] == [640, 480]
+
+        res_bad = client.post("/api/control", json={"ir_resolution": "320x240"})
+        assert res_bad.status_code == 422
 
 
 def test_studio_ir_compare_and_perception_and_audio(
@@ -471,11 +499,30 @@ def test_studio_websocket_stream_stride2_smooth1(monkeypatch: pytest.MonkeyPatch
             assert msg2["stride"] == 2
             assert msg2["frame_index"] > msg1["frame_index"]
             assert msg2["point_count"] > 0
+            assert msg2["ir_resolution"] == [160, 120]
             xyz2 = np.frombuffer(base64.b64decode(msg2["xyz_b64"]), dtype=np.float32).reshape(
                 msg2["point_count"], 3
             )
             assert np.all(np.isfinite(xyz2))
             assert msg2["center_depth_mm"] is not None
+
+
+def test_studio_websocket_stream_ir_mode_despeckle(monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_pointcloud_stub_if_missing(monkeypatch)
+    cam = FakeAstraProCamera()
+    app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws/stream?stride=2&smooth=1&ir_mode=despeckle") as ws:
+            msg1 = ws.receive_json()
+            msg2 = ws.receive_json()
+            assert msg1["type"] == "frame"
+            assert msg1["stride"] == 2
+            assert msg1["ir_resolution"] == [160, 120]
+            assert len(base64.b64decode(msg1["ir_jpg_b64"])) > 200
+            assert msg2["type"] == "frame"
+            assert msg2["frame_index"] > msg1["frame_index"]
+            assert msg2["ir_resolution"] == [160, 120]
+            assert len(base64.b64decode(msg2["ir_jpg_b64"])) > 200
 
 
 def test_cli_help_and_parser() -> None:

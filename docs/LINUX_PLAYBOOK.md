@@ -135,7 +135,7 @@ v4l2-ctl -d /dev/orbbec-rgb-0 --set-ctrl=power_line_frequency=1,white_balance_au
 | **`DepthPrecision.UM_100` (`"100um"`)** | `ONI_PIXEL_FORMAT_DEPTH_100_UM (101)` | `0.1 mm` | `~6.55 m` (`65535 × 0.1 mm`) | **3D 人脸活体防伪、鼻尖隆起微距测量、精密桌面点云建模** |
 | **`DepthPrecision.MM_1` (`"1mm"`)** | `ONI_PIXEL_FORMAT_DEPTH_1_MM (100)` | `1.0 mm` | `~65.5 m`（受硬件光学量程约束） | **远距人体骨骼追踪、室内导航避障、通用 SLAM** |
 
-> 注意：`100um` 模式下若场景中有极少数物体超过 `6.55 m`，传感器原生值可能发生溢出截断；实际室内 Astra Pro 有效测距区间通常为 `0.6 m – 4.0 m`（如实测报告中 `min=915.6 mm`, `max=3650.7 mm`, 有效率 `92.52%`）。
+> 注意：`100um` 模式下若场景中有极少数物体超过 `6.55 m`，传感器原生值可能发生溢出截断；实际室内 Astra Pro 有效测距区间通常为 `0.6 m – 4.0 m`（如实测报告中 `min=915.6 mm`, `max=3650.7 mm`, 有效率 `92.52%`）。此外，真机实测确认共支持 **8 种硬件 Depth 模式**，包括高分辨率静态模式 **`1280×1024 @ 7 FPS` `100µm`（1.31M 点级）**，适合静态精密扫描建模。
 
 ```bash
 # 导出 0.1mm 亚毫米精度二进制 PLY 点云与等轴测预览
@@ -145,14 +145,29 @@ uv run orbbec-pro pointcloud --precision 100um --out output/detail.ply --preview
 uv run orbbec-pro pointcloud --precision 1mm --stride 2 --out output/room.ply
 ```
 
-### 2.3 主动 850nm DOE 激光散斑分析（Active IR）
+### 2.3 主动 850nm 红外分辨率矩阵与散斑分析（如何让红外画面更细腻、消除颗粒感）
 
 Astra Pro 的红外投射器通过衍射光学元件（DOE）向场景投射高密度 **850 nm** 伪随机散斑图案。OpenNI2 以 `ONI_PIXEL_FORMAT_GRAY16 (203)` 返回 16 位数组（Astra Pro 实际有效位宽为 **10-bit**，峰值约 `1022`）。
 
-- **实测特征**（[`docs/assets/ir_report.json`](assets/ir_report.json)）：`mean=145.409`, `std=139.694`, `speckle_contrast (std/mean) = 0.9607`, `laplacian_energy = 223803.917`。
-- **可视化技巧**：直接除以 256 转换 8 位图像会丢失大量暗部细节；使用 `orbbec_pro.pointcloud.normalize_ir_u8(ir_frame, clahe=True)` 可保留清晰散斑分布。
+真机（`2bc5:0403`, FW `5.8.22`）实测共枚举并验证 **21 种硬件 IR 模式**；以下为核心常用档位：
 
-### 2.4 被动 850nm NIR 夜视模式（关闭散斑 / MX400 看门狗抑制）
+| IR 硬件分辨率与帧率 | 像素量（相对 `640×480`） | 宽高比 | 与 `640×480@30` Depth + MJPG RGB 并发 | 推荐用途 |
+| --- | ---: | :---: | :---: | --- |
+| **`1280×1024 @ 30 FPS`** | **1.31 MP (`4.27×`)** | `5:4` (SXGA) | ✅ **全帧率 30 FPS 并发** | **首选默认！最细腻原生采样 + 主动散斑滤除夜视** |
+| **`1280×960 @ 30 FPS`** | 1.23 MP (`4.00×`) | `4:3` | ✅ 全帧率 30 FPS 并发 | 与 `640×480` 深度图 4:3 视野严格匹配 |
+| `1280×720 @ 30 FPS` | 0.92 MP (`3.00×`) | `16:9` | ✅ 并发 | 与 `1280×720` RGB 宽屏视角构图对齐 |
+| `640×480 @ 30 FPS` | 0.31 MP (`1.00×`) | `4:3` | ✅ 并发 | 低带宽/轻负载兼容模式 |
+| `320×240 @ 60 FPS` | 0.08 MP (`0.25×`) | `4:3` | ✅ 并发 | 高速运动监测与极低算力占用 |
+
+> **颗粒感来源诊断**：画面“颗粒粗”通常来自两层叠加——① `640×480` 像素合并/降采样带来的粗糙空间采样；② `8×8` 分块 CLAHE 过度放大暗部噪点及 2–4px DOE 主动散斑。
+
+- **实测散斑特征**（[`docs/assets/ir_report.json`](assets/ir_report.json)）：`mean=145.409`, `std=139.694`, `speckle_contrast (std/mean) = 0.9607`, `laplacian_energy = 223803.917`。
+- **三模式 16-bit 信号处理管线（`enhance_ir_frame()` & Web Studio `IR Filter`）**：
+  - **`soft`（推荐日常观感）**：采用 16-bit 多帧时域 EMA 降噪 + 平滑 `gamma=0.72` 色调映射 + JPEG Q88，消除生硬的 `8×8` CLAHE 分块颗粒放大；
+  - **`despeckle`（开激光平滑夜视）**：在 **`1280×1024`** 原生像素上依次执行**中值脉冲抑制 + 保边双边滤波 + 16-bit 时域 EMA**，**在保持 3D 激光器持续开启、深度流不断流的前提下**剥离 2–4px DOE 散斑点，输出干净平滑的 850nm 单色夜视画面；
+  - **`speckle`（光学散斑检查）**：保留 `normalize_ir_u8(ir_frame, clahe=True)` 高对比度分块拉伸，专用于检查 DOE 散斑清晰度与镜头对焦。
+
+### 2.4 被动 850nm NIR 夜视模式（关闭散斑 / MX400 看门狗抑制与双路径调优）
 
 在 **FW `5.8.22` (MX400 / RD108C-009)** 上，如果仅调用 `OBEXTENSION_ID_LASER_EN (15) = 0`，固件内部的 **APC（Automatic Power Control）** 会在约 **60 ms** 内自动重新点亮激光器，导致你以为关了灯却依然拍到满屏散斑。
 
@@ -160,6 +175,13 @@ Astra Pro 的红外投射器通过衍射光学元件（DOE）向场景投射高�
 1. **同步关闭 APC**：写入 `XN_MODULE_PROPERTY_APC_ENABLED (0x1080FF91) = 0`；
 2. **关闭激光使能**：写入 `OBEXTENSION_ID_LASER_EN (15) = 0`；
 3. **稳定期看门狗抑制**：在 `capture_active_vs_passive_ir()` 丢弃过渡帧期间（至少 `settle_frames` 帧且 `>= 150 ms`），每 2 帧重申一次 `OBEXTENSION_ID_LASER_EN = 0`，读取完成后在 `finally:` 块中**自动恢复 APC 与激光器**，防止后续深度流失效。
+
+#### 消除颗粒感双路径实战配方
+
+| 场景目标 | 推荐硬件与管线组合 | 关键参数与取舍 |
+| --- | --- | --- |
+| **路径 A：Laser ON 平滑夜视（3D 深度不中断）** | `IR Res: 1280×1024@30` + **`IR Filter: despeckle`** | 依靠 `4.27×` 原生像素 + 中值/双边/16-bit 时域 EMA 滤除 2–4px 散斑；保持 `ir_gain` 默认 (`96`) 防噪点放大，3D 点云与夜视画面可全天候同步运行 |
+| **路径 B：Laser OFF 纯净被动 NIR（极限画质）** | `IR Res: 1280×1024@30` + `set_laser(False)`（APC 抑制）+ **`IR Filter: soft`** | 物理关闭散斑（拉普拉斯高频能量骤降 **`4655.5x`**）；**优先调高 `ir_exposure`（默认 `1049`）** 提亮暗室，尽量压低 `ir_gain` 以抑制底噪；此时深度测距暂停 |
 
 实测一键对比命令：
 ```bash
@@ -196,6 +218,7 @@ uv run orbbec-pro audio-doa --duration 2.0 --gain-db 24.0 --save-wav output/doa.
 在无头 Linux/SSH 服务器上长期运行 WebGL 3D Studio，建议通过 `systemd` 托管 `orbbec-pro studio`。
 
 #### Studio 界面关键功能与调优指南
+- **`IR Res` 与 `IR Filter` 高清红外热切换（v0.1.4）**：`IR Res` 支持实时切至原生 **`1280×1024 @ 30 FPS`**（`4.27×` 像素密度，与 Depth/RGB 并发）；`IR Filter` 提供 **`soft`**（16-bit 时域 EMA + `gamma=0.72` + JPEG Q88）、**`despeckle`**（开激光散斑滤除平滑夜视）与 **`speckle`**（CLAHE 原始散斑检视）三模式实时切换。
 - **`EN·中 / EN / 中文` 三态专业界面 + 悬停百科卡片（`#pro-tooltip`）+ 内置词典抽屉（`📖 词典`）**：默认 `EN·中` 保留标准英文术语并给出简明中文说明；鼠标悬停任意参数/按钮即可查看物理本质与本机调参范围，点击 `📖 词典` 支持即时搜索（完整离线版见 [`docs/TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md)）。
 - **`Density: 1x Full (~285k pts) / 2x / 3x` 点云密度热切换**：远程带宽受限或低配浏览器选 `2x` / `3x`；局域网桌面 GPU 选 `1x Full` 呈现最高约 285k–307k 个亚毫米级点。
 - **`Denoise` 保边多帧时域降噪（Temporal EMA）**：三角测距的深度噪声随距离呈平方放大（$\sigma_z \propto Z^2$），叠加 850nm DOE 散斑量化起伏会使单帧远距墙面出现颗粒闪烁。开启 `Denoise` 对静止区域进行多帧指数滑动平均，遇到深度突变（边缘/运动目标）时自动断开历史混合，兼顾平滑度与锐利轮廓。
@@ -331,6 +354,8 @@ with AstraProCamera(enable_depth=False, enable_rgb=False, enable_ir=True) as cam
     cv2.imwrite("output/ir_act.png", normalize_ir_u8(active_ir, clahe=True))
     cv2.imwrite("output/ir_pas.png", normalize_ir_u8(passive_ir, clahe=True))
 ```
+
+> **提示（v0.1.4）**：在支持原生 SXGA 的设备上，可通过 `cam.set_ir_resolution()` 切换至 **`1280×1024 @ 30 FPS`**，并配合 `orbbec_pro.pointcloud.enhance_ir_frame()` 在 `"soft"`（`gamma=0.72` + 时域 EMA）、`"despeckle"`（开激光散斑滤除平滑夜视）与 `"speckle"`（CLAHE 高对比度散斑）三模式间切换。
 
 ### 3.4 双麦录音与 GCC-PHAT 声源定位（DOA）
 

@@ -76,10 +76,16 @@ class AstraProCamera:
         enable_rgb: bool = True,
         enable_ir: bool = False,
         extrinsics: StereoExtrinsics | None = None,
+        ir_width: int | None = None,
+        ir_height: int | None = None,
+        ir_fps: int | None = None,
     ) -> None:
         self.width = int(width)
         self.height = int(height)
         self.fps = int(fps)
+        self.ir_width = int(ir_width) if ir_width is not None else self.width
+        self.ir_height = int(ir_height) if ir_height is not None else self.height
+        self.ir_fps = int(ir_fps) if ir_fps is not None else self.fps
         self.rgb_width = int(rgb_width)
         self.rgb_height = int(rgb_height)
         self.precision = DepthPrecision(precision)
@@ -173,19 +179,60 @@ class AstraProCamera:
             ds.destroy()
             raise
 
+    def _configure_ir_stream_locked(self, stream: oni.OpenNI2Stream) -> None:
+        """Configure IR video mode using (ir_width, ir_height, ir_fps) with Depth-res fallback."""
+        try:
+            stream.set_video_mode(
+                self.ir_width,
+                self.ir_height,
+                self.ir_fps,
+                oni.ONI_PIXEL_FORMAT_GRAY16,
+            )
+        except oni.OpenNI2Error:
+            if (self.ir_width, self.ir_height, self.ir_fps) != (
+                self.width,
+                self.height,
+                self.fps,
+            ):
+                stream.set_video_mode(
+                    self.width,
+                    self.height,
+                    self.fps,
+                    oni.ONI_PIXEL_FORMAT_GRAY16,
+                )
+                self.ir_width = self.width
+                self.ir_height = self.height
+                self.ir_fps = self.fps
+            else:
+                raise
+        stream.set_mirroring(False)
+
     def _start_ir_stream_locked(self) -> None:
         """Attempt concurrent IR streaming; gracefully degrade to time-multiplexing if unsupported."""
         assert self._device is not None
         irs = self._device.create_stream(oni.ONI_SENSOR_IR)
         try:
-            irs.set_video_mode(
-                self.width,
-                self.height,
-                self.fps,
-                oni.ONI_PIXEL_FORMAT_GRAY16,
-            )
-            irs.set_mirroring(False)
-            irs.start()
+            self._configure_ir_stream_locked(irs)
+            try:
+                irs.start()
+            except oni.OpenNI2Error:
+                if (self.ir_width, self.ir_height, self.ir_fps) != (
+                    self.width,
+                    self.height,
+                    self.fps,
+                ):
+                    irs.set_video_mode(
+                        self.width,
+                        self.height,
+                        self.fps,
+                        oni.ONI_PIXEL_FORMAT_GRAY16,
+                    )
+                    self.ir_width = self.width
+                    self.ir_height = self.height
+                    self.ir_fps = self.fps
+                    irs.start()
+                else:
+                    raise
             self._ir_stream = irs
             self._ir_concurrent_supported = True
         except oni.OpenNI2Error:
@@ -307,6 +354,7 @@ class AstraProCamera:
                     "openni2_version": openni_ver,
                     "precision": self.precision.value,
                     "depth_resolution": [self.width, self.height],
+                    "ir_resolution": [self.ir_width, self.ir_height],
                     "rgb_resolution": [self.rgb_width, self.rgb_height],
                     "ir_concurrent_supported": self._ir_concurrent_supported,
                 },
@@ -430,6 +478,33 @@ class AstraProCamera:
                 self._ir_stream.destroy()
                 self._ir_stream = None
 
+    def set_ir_resolution(
+        self, width: int, height: int, fps: int = 30
+    ) -> tuple[int, int]:
+        """Dynamically switch 850nm IR stream resolution (e.g., 640x480 <-> 1280x1024)."""
+        w, h, f = int(width), int(height), int(fps)
+        if w <= 0 or h <= 0 or f <= 0:
+            raise ValueError(f"IR resolution/fps must be positive, got {w}x{h}@{f}")
+        with self._lock:
+            self.ir_width, self.ir_height, self.ir_fps = w, h, f
+            if self._ir_stream is not None:
+                try:
+                    self._ir_stream.stop()
+                except Exception:
+                    pass
+                try:
+                    self._ir_stream.destroy()
+                finally:
+                    self._ir_stream = None
+                if self._device is not None and self._device.is_open:
+                    self._start_ir_stream_locked()
+                    if self._ir_stream is not None and self._ir_stream.is_started:
+                        try:
+                            self._ir_stream.read_frame_u16(timeout_ms=1000)
+                        except (TimeoutError, oni.OpenNI2Error):
+                            pass
+            return (self.ir_width, self.ir_height)
+
     # ------------------------------------------------------------------
     # Frame Capture
     # ------------------------------------------------------------------
@@ -497,13 +572,7 @@ class AstraProCamera:
         paused_depth = False
         temp_ir = dev.create_stream(oni.ONI_SENSOR_IR)
         try:
-            temp_ir.set_video_mode(
-                self.width,
-                self.height,
-                self.fps,
-                oni.ONI_PIXEL_FORMAT_GRAY16,
-            )
-            temp_ir.set_mirroring(False)
+            self._configure_ir_stream_locked(temp_ir)
             try:
                 temp_ir.start()
             except oni.OpenNI2Error:
@@ -578,24 +647,23 @@ class AstraProCamera:
 
             if not had_ir:
                 stream = dev.create_stream(oni.ONI_SENSOR_IR)
-                stream.set_video_mode(
-                    self.width,
-                    self.height,
-                    self.fps,
-                    oni.ONI_PIXEL_FORMAT_GRAY16,
-                )
-                stream.set_mirroring(False)
                 try:
-                    stream.start()
-                except oni.OpenNI2Error:
-                    if self._depth_stream is not None and self._depth_stream.is_started:
-                        self._depth_stream.stop()
-                        paused_depth = True
-                        self._ir_concurrent_supported = False
+                    self._configure_ir_stream_locked(stream)
+                    try:
                         stream.start()
-                    else:
-                        stream.destroy()
-                        raise
+                    except oni.OpenNI2Error:
+                        if self._depth_stream is not None and self._depth_stream.is_started:
+                            self._depth_stream.stop()
+                            paused_depth = True
+                            self._ir_concurrent_supported = False
+                            stream.start()
+                        else:
+                            raise
+                except Exception:
+                    stream.destroy()
+                    if paused_depth and self._depth_stream is not None:
+                        self._depth_stream.start()
+                    raise
 
             assert stream is not None
             try:

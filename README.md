@@ -1,7 +1,7 @@
 # orbbec-pro — Orbbec Astra Pro 跨平台 3D 结构光 HAL、多传感器实验台与空间感知套件
 
 > **为被官方 SDK 抛弃的经典双目结构光相机 Orbbec Astra Pro（`2bc5:0403` + `2bc5:0501`）重塑完整工业级工程栈。**  
-> 无需内核扩展（kext）、无需关闭 SIP、无需 root 权限：在 **Linux (`x86_64` / `arm64`)** 与 **macOS (Apple Silicon `arm64` / Intel `x86_64`)** 上原生解锁 **0.1 mm 亚毫米级深度**、**30 FPS 同步 RGB + Depth + 16-bit 850nm IR**、**MX400 激光散斑硬件抑制（被动夜视 NIR）**、**GCC-PHAT 双麦声源定位**、**5 维结构光 3D 人脸活体防伪**、**3D 人体骨骼手势追踪** 以及 **Three.js WebGL 实时 3D 工作室**。
+> 无需内核扩展（kext）、无需关闭 SIP、无需 root 权限：在 **Linux (`x86_64` / `arm64`)** 与 **macOS (Apple Silicon `arm64` / Intel `x86_64`)** 上原生解锁 **0.1 mm 亚毫米级深度**、**30 FPS 同步 RGB + Depth + 原生 `1280×1024` 16-bit 850nm IR（`4.27×` 像素密度）**、**三模式散斑滤除平滑夜视与 MX400 激光硬件抑制**、**GCC-PHAT 双麦声源定位**、**5 维结构光 3D 人脸活体防伪**、**3D 人体骨骼手势追踪** 以及 **Three.js WebGL 实时 3D 工作室**。
 
 [![Python](https://img.shields.io/badge/Python-3.11--3.14-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20(arm64%20%2F%20x86__64)-2ea44f)](drivers/macos/MACOS_ARCHITECTURE.md)
@@ -98,9 +98,9 @@ Host USB Root Port (xHCI, 480 Mbps)
 
 ### `orbbec-pro` 解锁的核心底层能力
 
-1. **0.1 mm 亚毫米级真实物理深度 (`DEPTH_100_UM`)**：直接启用 `ONI_PIXEL_FORMAT_DEPTH_100_UM (101)`（`uint16 × 0.1 mm`），并支持与 `1 mm` (`DEPTH_1_MM`, `100`) 在运行时动态热切换。
-2. **30 FPS 三路并发流**：UVC RGB 优先协商 `MJPG` 压缩流（节省 USB 2.0 带宽），与 640×480 @ 30 FPS Depth 和 16-bit 850nm Gray16 IR 协同工作；若特定固件限制 Depth+IR 并发读出，HAL 会自动无感降级为时分复用切换。
-3. **MX400 激光看门狗抑制**：发现并解决了 `FW 5.8.22` 下单独写 `OBEXTENSION_ID_LASER_EN=0` 会在 ~60 ms 内被 **APC 自动功率控制**重新点亮的难题——通过联动关闭 `XN_MODULE_PROPERTY_APC_ENABLED (0x1080FF91)` 并在稳定期周期性重申抑制，实现干净稳定的被动 850nm NIR 采集（拉普拉斯散斑能量降低 **4655.5x**）。
+1. **0.1 mm 亚毫米级真实物理深度 (`DEPTH_100_UM`)**：直接启用 `ONI_PIXEL_FORMAT_DEPTH_100_UM (101)`（`uint16 × 0.1 mm`），并支持与 `1 mm` (`DEPTH_1_MM`, `100`) 在运行时动态热切换；真机验证 **8 种硬件 Depth 模式**，包括 **`1280×1024 @ 7 FPS` `100µm`（1.31M 点级）** 高分辨率静态深度模式。
+2. **原生 `1280×1024 @ 30 FPS` SXGA 红外与三路 30 FPS 并发流**：UVC RGB 优先协商 `MJPG` 压缩流（节省 USB 2.0 带宽），与 `640×480 @ 30 FPS` `100µm` Depth 及原生 **`1280×1024 @ 30 FPS`（1.31MP，较 `640×480` 像素密度提升 `4.27×`）** 16-bit 850nm Gray16 IR 全帧率并发（实测共 **21 种硬件 IR 模式**，常用：`1280×1024@30`、`1280×960@30`、`1280×720@30`、`640×480@30`、`320×240@60`）；可通过 `AstraProCamera.set_ir_resolution()` 热切换。若特定固件限制 Depth+IR 并发读出，HAL 会自动无感降级为时分复用切换。
+3. **三模式 16-bit IR 管线与 MX400 激光看门狗抑制**：内置 `enhance_ir_frame()` 提供 **`soft`**（`gamma=0.72` + 16-bit 时域 EMA + JPEG Q88，消除 `8×8` CLAHE 分块颗粒）、**`despeckle`**（`1280×1024` 中值脉冲抑制 + 保边双边滤波 + 时域 EMA，**开着 3D 激光也能滤除 2–4px DOE 散斑获得平滑 850nm 夜视**）与 **`speckle`**（高对比度 CLAHE 散斑检视）；同时联动关闭 `XN_MODULE_PROPERTY_APC_ENABLED (0x1080FF91)` 与 `OBEXTENSION_ID_LASER_EN (15)` 抑制 ~60 ms 看门狗自动重亮，支持零散斑被动 850nm NIR 采集（拉普拉斯散斑能量降低 **4655.5x**）。
 4. **GCC-PHAT 双麦声源定位 (DOA)**：面向 Astra Pro 内置双麦阵列（间距 `56 mm`，`16 kHz S16_LE`），采用带通 `[150, 7200] Hz` PHAT 加权 + **16× 频域零填充 IFFT 插值** + 抛物线亚采样峰值细化，输出 `[-90°, +90°]` 方位角、微秒级 TDOA、置信度与主频。
 5. **glibc 2.40+ 安全退出机制**：Linux 预编译 `libOpenNI2.so` 在高版本 glibc 下调用 `oniShutdown()` 易触发 `dlclose` 析构崩溃；本项目底层 `openni2_bindings.py` 严格只关闭流与设备句柄，从根源消除退出段错误。
 
@@ -133,7 +133,8 @@ uv run orbbec-pro studio --host 0.0.0.0 --port 8765
 
 浏览器访问 `http://<服务器IP>:8765`，即可通过 FastAPI + WebSocket (`/ws/stream`) 实时交互浏览 3D 彩色点云、深度伪彩、IR 激光开关对比、3D 人脸活体防伪结果、3D 骨骼手势叠加与双麦声源罗盘（若需长期后台驻留，见 [`docs/LINUX_PLAYBOOK.md` — `systemd` 常驻守护进程部署](docs/LINUX_PLAYBOOK.md#26-web-3d-studio-与-systemd-常驻守护进程部署ssh-服务器)）。
 
-**核心交互特性（v0.1.1 – v0.1.3）**：
+**核心交互特性（v0.1.1 – v0.1.4）**：
+- **`IR Res` 与 `IR Filter` 高清红外实时控制（v0.1.4）**：支持热切换 **`1280×1024@30`** / `1280×960@30` / `1280×720@30` / `640×480@30` / `320×240@60` 等原生硬件 IR 分辨率（`4.27×` 像素密度提升）；并提供 **`soft`**（Soft 16-bit `gamma=0.72` + 时域 EMA + JPEG Q88）、**`despeckle`**（散斑滤除平滑夜视，激光开启下同步获得平滑 850nm 画面与 3D 深度）与 **`speckle`**（CLAHE 原始散斑检视）三模式实时切换。
 - **`EN·中 / EN / 中文` 三态专业界面 + 悬停物理百科气泡（`#pro-tooltip`）+ 内置词典抽屉（`📖 词典`）**：默认 `EN·中` 模式保留行业标准英文术语并辅以简明中文解释，鼠标悬停任意参数/按钮即可弹出硬件物理本质与本机调参提示，点击右上角 `📖 词典` 可随时按关键字检索完整术语（离线权威版见 [`docs/TERMINOLOGY_GUIDE.md`](docs/TERMINOLOGY_GUIDE.md)）。
 - **`Density: 1x Full (~285k pts) / 2x / 3x` 点云密度热切换 + `Denoise` 保边多帧时域降噪**：可在全分辨率（`stride=1`）与轻量化降采样间实时切换；开启 `Denoise` 后启用边缘保护多帧指数滑动平均（EMA），有效抑制三角测距 $\sigma_z \propto Z^2$ 引起的远距深度抖动与 850nm DOE 散斑颗粒，同时保持人体与物体边缘锐利不拖影。
 - **`Color: Auto (Dark Night-Vision)` 全黑关灯自动 3D 夜视热力着色**：当环境关灯或过暗导致 RGB 画面失去细节时，点云自动切换为 Turbo 深度伪彩着色，暗室里依然能清晰呈现 3D 轮廓。
@@ -141,15 +142,15 @@ uv run orbbec-pro studio --host 0.0.0.0 --port 8765
 - **四路副视窗与快照双击全屏实时放大（`#zoom-modal`）**：双击任意传感器副视窗或快照卡片即可弹出毛玻璃实时全屏放大视图，支持快捷键 **`1-4`** 直达、**`← →`** 切换及 **`ESC`** 关闭。
 - **声源雷达 `Auto` 连续追踪**：双麦 GCC-PHAT 声源罗盘支持自动连续采集与实时方位角/置信度刷新。
 
-内置后端接口：
-- `GET /` — Three.js WebGL 3D Studio 前端页面
-- `GET /api/telemetry` — 硬件序列号、固件、激光/LDP/IR 增益与路径遥测
-- `POST /api/control` — 动态调节精度（`100um` / `1mm`）、激光器、LDP、IR 曝光/增益与 V4L2 参数
-- `POST /api/ir-compare` — 一键执行主动散斑 vs 被动 850nm NIR 对比实验
-- `POST /api/face-liveness` — 触发 5 维结构光 3D 人脸活体防伪检测
-- `POST /api/body-3d` — 触发 3D 人体骨骼关键点、关节角与空间手势分析
-- `GET /api/audio-doa` — 实时采集并计算双麦 GCC-PHAT 声源定位
-- `WS /ws/stream` — 低延迟多模态帧与点云实时推送流
+内置硬件与服务能力一览：
+
+| 类别 | 能力 / 接口 | 说明 |
+| --- | --- | --- |
+| **红外成像** | `IR Res` / `IR Filter` | 原生 `1280×1024@30` SXGA（`4.27×` 像素）与 `soft` / `despeckle` / `speckle` 三模式 16-bit 管线 |
+| **页面与遥测** | `GET /` · `GET /api/telemetry` | Three.js WebGL 3D Studio 前端；硬件序列号、固件、激光/LDP/IR 增益与路径遥测 |
+| **实时控制** | `POST /api/control` | 动态调节精度（`100um`/`1mm`）、IR 分辨率与滤镜、激光器、LDP、IR 曝光/增益与 V4L2 参数 |
+| **实验与感知** | `POST /api/ir-compare` · `face-liveness` · `body-3d` | 一键主动/被动 NIR 对比、5 维 3D 人脸活体防伪、3D 人体骨骼与空间手势分析 |
+| **声学与推流** | `GET /api/audio-doa` · `WS /ws/stream` | 双麦 GCC-PHAT 声源定位与低延迟多模态实时帧/点云推送流 |
 
 ### 3.3 全部 8 个 `orbbec-pro` CLI 子命令速查
 
@@ -219,7 +220,7 @@ uv run orbbec-pro studio --host 0.0.0.0 --port 8765
 ## 6. 延伸阅读与文档索引
 
 - 📘 **[Linux 实战排障与开发手册 (`docs/LINUX_PLAYBOOK.md`)](docs/LINUX_PLAYBOOK.md)** — USB 供电跌落 `-32/-71` 排障、非 seat SSH 权限、`Driver=[none]` 解析、glibc 2.40+ 崩溃规避、五大传感器实操、`systemd` 常驻部署与 `AstraProCamera` Python SDK 代码范例。
-- 📖 **[专业术语全解词典 (`docs/TERMINOLOGY_GUIDE.md`)](docs/TERMINOLOGY_GUIDE.md)** — 3D 结构光、850nm 红外光学、点云几何、UVC/OpenNI2/udev、双麦声源定位与活体防伪 36 项核心英文术语的人话物理本质与本机实测指南。
+- 📖 **[专业术语全解词典 (`docs/TERMINOLOGY_GUIDE.md`)](docs/TERMINOLOGY_GUIDE.md)** — 3D 结构光、850nm 红外光学、点云几何、UVC/OpenNI2/udev、双麦声源定位与活体防伪 38 项核心英文术语的人话物理本质与本机实测指南。
 - 🔬 **[Linux 硬件实测探测报告 (`drivers/linux/HARDWARE_PROBE.md`)](drivers/linux/HARDWARE_PROBE.md)** — 完整 USB 描述符、V4L2 格式表与控件清单、ALSA 音频采样实测与 `dmesg` 根因时间线。
 - 🍎 **[macOS 架构指南 (`drivers/macos/MACOS_ARCHITECTURE.md`)](drivers/macos/MACOS_ARCHITECTURE.md)** — `arm64` / `x86_64` / `universal2` 编译、代码签名、供电规范与 Apple Neural Engine 演进路线。
 - 📝 **[版本变更日志 (`CHANGELOG.md`)](CHANGELOG.md)** — 记录 `v0.1.0` 至今每次迭代的改动与文档同步情况。

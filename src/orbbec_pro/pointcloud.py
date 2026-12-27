@@ -223,6 +223,109 @@ def normalize_ir_u8(ir: IRFrame, clahe: bool = True) -> NDArray[np.uint8]:
     return out
 
 
+def _ir_percentile_bounds(
+    arr: NDArray[np.float32], p_lo: float, p_hi: float
+) -> tuple[float, float]:
+    """Fast percentile bounds with deterministic spatial stride for megapixel IR frames."""
+    h, w = arr.shape
+    step = 8 if (h >= 720 and w >= 720) else (4 if (h >= 360 and w >= 360) else 1)
+    sample = arr[::step, ::step] if step > 1 else arr
+    lo, hi = np.percentile(sample, [p_lo, p_hi])
+    return float(lo), float(hi)
+
+
+def _ir_stretch_gamma_u8(
+    arr: NDArray[np.float32],
+    p_lo: float,
+    p_hi: float,
+    gamma: float | None = None,
+    min_span: float = 0.0,
+) -> NDArray[np.uint8]:
+    """Percentile stretch + optional gamma curve on float32 IR data -> uint8."""
+    lo, hi = _ir_percentile_bounds(arr, p_lo, p_hi)
+    span = hi - lo
+    if span <= 0.0 and min_span <= 0.0:
+        return np.zeros(arr.shape, dtype=np.uint8)
+    denom = max(span, float(min_span), 1e-6)
+    norm = cv2.subtract(arr, lo)
+    cv2.multiply(norm, 1.0 / denom, dst=norm)
+    cv2.threshold(norm, 0.0, 0.0, cv2.THRESH_TOZERO, dst=norm)
+    cv2.threshold(norm, 1.0, 1.0, cv2.THRESH_TRUNC, dst=norm)
+    if gamma is not None:
+        cv2.pow(norm, float(gamma), dst=norm)
+    return cv2.convertScaleAbs(norm, alpha=255.0)
+
+
+def enhance_ir_frame(
+    ir_u16: NDArray[np.uint16],
+    mode: str = "soft",
+    prev_accum_f32: NDArray[np.float32] | None = None,
+) -> tuple[NDArray[np.uint8], NDArray[np.float32]]:
+    """Enhance a 16-bit 850nm IR frame with temporal denoising and mode-specific tone mapping.
+
+    Args:
+        ir_u16: Raw 2D uint16 IR sensor frame ``(H, W)``.
+        mode: Processing mode:
+            - ``"soft"``: Edge-preserving 16-bit temporal denoising + smooth gamma (0.72).
+            - ``"despeckle"``: Temporal denoising + active DOE laser speckle suppression
+              (median + bilateral) + gamma (0.70) + subtle unsharp edge crispness.
+            - ``"speckle"``: Raw DOE laser speckle inspection (percentile stretch + CLAHE).
+        prev_accum_f32: Optional previous float32 temporal accumulator ``(H, W)``.
+
+    Returns:
+        ``(u8_gray_image, next_accum_f32)`` tuple.
+    """
+    arr = np.asarray(ir_u16)
+    if arr.ndim != 2:
+        raise ValueError(f"ir_u16 must be a 2D array, got shape {arr.shape}")
+
+    cur = np.ascontiguousarray(arr, dtype=np.float32)
+
+    if mode == "speckle":
+        u8 = _ir_stretch_gamma_u8(cur, 1.0, 99.6, gamma=None, min_span=0.0)
+        u8 = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8)).apply(u8)
+        return u8, cur
+
+    if mode not in ("soft", "despeckle"):
+        raise ValueError(
+            f"Unsupported IR mode {mode!r}; expected 'soft', 'despeckle', or 'speckle'"
+        )
+
+    # Step A: Edge-preserving 16-bit temporal denoising with adaptive motion gate
+    if prev_accum_f32 is not None and prev_accum_f32.shape == cur.shape:
+        prev = np.ascontiguousarray(prev_accum_f32, dtype=np.float32)
+        diff = cv2.absdiff(cur, prev)
+        thresh = cv2.multiply(prev, 0.25)
+        cv2.max(thresh, 28.0, dst=thresh)
+        moving = cv2.compare(diff, thresh, cv2.CMP_GE)
+        accum = cv2.addWeighted(cur, 0.32, prev, 0.68, 0.0)
+        cv2.copyTo(cur, moving, accum)
+    else:
+        accum = cur
+
+    # Step B: Mode-specific spatial filtering & tone mapping
+    if mode == "soft":
+        u8 = _ir_stretch_gamma_u8(accum, 0.8, 99.6, gamma=0.72, min_span=16.0)
+        return u8, accum
+
+    # mode == "despeckle": suppress active DOE laser impulse peaks while keeping edges crisp
+    ksize = 5 if accum.shape[0] >= 720 else 3
+    if ksize == 5:
+        # SIMD 16-bit histogram median is ~2x faster than float32 k=5 at SXGA (1280x1024)
+        # while preserving full integer IR dynamic range (constant -0.5 bias cancels in stretch).
+        med = cv2.medianBlur(accum.astype(np.uint16), 5).astype(np.float32)
+    else:
+        med = cv2.medianBlur(accum, 3)
+
+    m_lo, m_hi = _ir_percentile_bounds(med, 1.0, 99.4)
+    sigma_color = max(35.0, 0.04 * (m_hi - m_lo))
+    smooth = cv2.bilateralFilter(med, d=5, sigmaColor=sigma_color, sigmaSpace=5.0)
+    smooth_u8 = _ir_stretch_gamma_u8(smooth, 1.0, 99.4, gamma=0.70, min_span=16.0)
+    blurred = cv2.GaussianBlur(smooth_u8, (0, 0), 1.2)
+    crisp = cv2.addWeighted(smooth_u8, 1.15, blurred, -0.15, 0.0)
+    return crisp, accum
+
+
 def export_ply(
     pc: PointCloudData,
     path: str | Path,

@@ -6,6 +6,23 @@
 
 ---
 
+## [v0.1.4] — 2026-12-27
+
+### Added
+- **原生 `1280×1024 @ 30 FPS` SXGA（1.31MP）高清红外并发流解锁**：在真机 Orbbec Astra Pro（`2bc5:0403`, FW `5.8.22`）上实测验证 **21 种硬件 IR 模式**与 **8 种硬件 Depth 模式**；其中 `ONI_SENSOR_IR` (`Gray16`) 原生支持 **`1280×1024 @ 30 FPS`（较 `640×480` 物理像素采样率提升 `4.27×`）** 与 **`1280×960 @ 30 FPS` (4:3)**，且可与 `640×480 @ 30 FPS` `100µm` 深度流及 UVC MJPG RGB 流**三路 30 FPS 全帧率并发**。
+- **高分辨率静态深度能力实测确认**：验证 `1280×1024 @ 7 FPS` `100µm`（1.31M 点级）高分辨率静态深度模式可用，适合精密三维扫描与静态建模。
+- **`AstraProCamera.set_ir_resolution()`**：支持在运行时动态切换硬件红外采样分辨率（如 `1280×1024`、`1280×960`、`1280×720`、`640×480`、`320×240`）。
+- **三模式 16-bit 红外信号处理管线（`enhance_ir_frame()`）**：
+  - `soft`（**Soft 16-bit Gamma + Temporal EMA**）：取代生硬放大颗粒的 `8×8` CLAHE 分块增强，采用 16-bit 多帧时域降噪 + 平滑 `gamma=0.72` 色调映射 + JPEG Q88 输出；
+  - `despeckle`（**De-Speckle Night-Vision 散斑滤除平滑夜视**）：基于 `1280×1024` 原生像素执行中值脉冲抑制 + 保边双边滤波 + 16-bit 时域 EMA，**在保持 3D 结构光激光器持续开启的同时滤除 2–4px DOE 激光散斑点阵**，获得平滑 850nm 单色夜视画面且不中断深度扫描；
+  - `speckle`（**Raw Speckle (CLAHE)**）：保留高对比度 DOE 散斑纹理，专用于散斑光学质量与对焦检查。
+- **Web 3D Studio 实时红外控制**：新增 **`IR Res`**（分辨率热切换）与 **`IR Filter`**（`soft` / `despeckle` / `speckle` 三模式滤镜热切换）实时控件。
+
+### Changed
+- 同步更新 [`docs/TERMINOLOGY_GUIDE.md`](docs/TERMINOLOGY_GUIDE.md)（第 1 节新增 2 项核心光学与信号处理术语，全词典由 36 项扩充至 **38 项**）、[`README.md`](README.md) 及 [`docs/LINUX_PLAYBOOK.md`](docs/LINUX_PLAYBOOK.md)（补齐 5 档常用硬件 IR 模式表及“开激光散斑滤除夜视 vs 关激光高曝光被动 NIR”双路径调优配方）。
+
+---
+
 ## [v0.1.3] — 2026-12-27
 
 ### Added

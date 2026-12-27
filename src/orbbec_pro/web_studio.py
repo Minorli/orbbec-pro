@@ -26,6 +26,7 @@ class ControlRequest(BaseModel):
     ldp: bool | None = None
     precision: Literal["100um", "1mm"] | None = None
     ir_enabled: bool | None = None
+    ir_resolution: Literal["1280x1024", "1280x960", "640x480"] | None = None
     ir_gain: int | None = Field(default=None, ge=0, le=1000)
     ir_exposure: int | None = Field(default=None, ge=0, le=100000)
     mic_gain_db: float | None = Field(default=None, ge=0.0, le=60.0)
@@ -166,23 +167,40 @@ def _center_depth_mm(depth_mm: np.ndarray, patch_radius: int = 8) -> float | Non
     return round(val, 2) if np.isfinite(val) else None
 
 
-def _build_stream_payload(bundle: SyncedFrameBundle, stride: int = 3) -> dict[str, Any]:
+def _build_stream_payload(
+    bundle: SyncedFrameBundle,
+    stride: int = 3,
+    ir_mode: str = "soft",
+    prev_ir_state: dict[str, np.ndarray | None] | None = None,
+) -> dict[str, Any]:
     """Build a WebSocket JSON frame payload with JPEG views and decimated 3D point cloud."""
-    from orbbec_pro.pointcloud import colorize_depth, depth_to_pointcloud, normalize_ir_u8
+    from orbbec_pro import pointcloud as _pc_mod
 
-    depth_vis = colorize_depth(bundle.depth, min_mm=400.0, max_mm=4000.0)
+    depth_vis = _pc_mod.colorize_depth(bundle.depth, min_mm=400.0, max_mm=4000.0)
     depth_jpg_b64 = _encode_jpeg_b64(depth_vis, quality=76)
 
     rgb_bgr = bundle.rgb.bgr if bundle.rgb is not None else None
     rgb_jpg_b64 = _encode_jpeg_b64(rgb_bgr, quality=76) if rgb_bgr is not None else None
 
     ir_jpg_b64: str | None = None
+    ir_resolution: list[int] | None = None
     if bundle.ir is not None:
-        ir_u8 = normalize_ir_u8(bundle.ir, clahe=True)
+        ir_u16 = bundle.ir.ir_u16
+        ir_resolution = [int(ir_u16.shape[1]), int(ir_u16.shape[0])]
+        enhance_fn = getattr(_pc_mod, "enhance_ir_frame", None)
+        if enhance_fn is not None:
+            prev_accum = prev_ir_state["accum"] if prev_ir_state is not None else None
+            if prev_accum is not None and prev_accum.shape != ir_u16.shape:
+                prev_accum = None
+            ir_u8, new_accum = enhance_fn(ir_u16, mode=ir_mode, prev_accum_f32=prev_accum)
+            if prev_ir_state is not None:
+                prev_ir_state["accum"] = new_accum
+        else:
+            ir_u8 = _pc_mod.normalize_ir_u8(bundle.ir, clahe=(ir_mode == "speckle"))
         ir_bgr = cv2.cvtColor(ir_u8, cv2.COLOR_GRAY2BGR)
-        ir_jpg_b64 = _encode_jpeg_b64(ir_bgr, quality=74)
+        ir_jpg_b64 = _encode_jpeg_b64(ir_bgr, quality=88)
 
-    pc = depth_to_pointcloud(
+    pc = _pc_mod.depth_to_pointcloud(
         bundle.depth,
         rgb=bundle.rgb,
         stride=stride,
@@ -199,7 +217,7 @@ def _build_stream_payload(bundle: SyncedFrameBundle, stride: int = 3) -> dict[st
     xyz_b64 = base64.b64encode(xyz.tobytes()).decode("ascii") if n_pts > 0 else ""
     rgb_b64 = base64.b64encode(colors.tobytes()).decode("ascii") if n_pts > 0 else ""
 
-    return {
+    payload: dict[str, Any] = {
         "type": "frame",
         "timestamp_ns": int(bundle.depth.timestamp_ns),
         "frame_index": int(bundle.depth.frame_index),
@@ -219,6 +237,9 @@ def _build_stream_payload(bundle: SyncedFrameBundle, stride: int = 3) -> dict[st
             else None
         ),
     }
+    if ir_resolution is not None:
+        payload["ir_resolution"] = ir_resolution
+    return payload
 
 
 def _studio_html() -> str:
@@ -927,6 +948,19 @@ def _studio_html() -> str:
       gap: 8px;
       font-size: 12px;
     }
+    .ctrl-group select {
+      background: var(--panel-alt);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 4px 6px;
+      font-size: 11px;
+      max-width: 170px;
+      outline: none;
+    }
+    .ctrl-group select:focus {
+      border-color: var(--accent);
+    }
     .btn-row {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -1099,6 +1133,7 @@ def _studio_html() -> str:
           <div class="card-head">
             <span data-i18n="vp_ir_title" data-tip="vp_ir">850nm IR 散斑红外</span>
             <div class="actions">
+              <span id="ir-res-badge" class="pill" style="padding:1px 6px;font-size:9.5px;display:none;">--</span>
               <span class="zoom-hint" data-i18n="zoom_hint">双击放大</span>
               <button class="small zoom-btn" data-zoom="ir" title="Fullscreen Zoom / 双击或点击放大">⛶</button>
             </div>
@@ -1158,6 +1193,22 @@ def _studio_html() -> str:
             <button id="btn-ir-off">OFF</button>
           </div>
         </div>
+        <div class="row">
+          <span data-i18n="lbl_irres" data-tip="irres" style="white-space:nowrap;">IR Res 红外分辨率</span>
+          <select id="sel-ir-res">
+            <option value="1280x1024" selected>1280×1024 SXGA (1.3MP)</option>
+            <option value="1280x960">1280×960 (4:3 HD)</option>
+            <option value="640x480">640×480 (VGA)</option>
+          </select>
+        </div>
+        <div class="row">
+          <span data-i18n="lbl_irmode" data-tip="irmode" style="white-space:nowrap;">IR Filter 红外画质</span>
+          <select id="sel-ir-mode">
+            <option value="despeckle" data-i18n="opt_ir_despeckle">De-Speckle 滤除散斑夜视</option>
+            <option value="soft" selected data-i18n="opt_ir_soft">Soft 16-bit 柔和降噪</option>
+            <option value="speckle" data-i18n="opt_ir_speckle">Raw CLAHE 原始激光散斑</option>
+          </select>
+        </div>
       </div>
 
       <div class="ctrl-group">
@@ -1213,7 +1264,7 @@ def _studio_html() -> str:
     <div class="glossary-header">
       <div class="glossary-title-wrap">
         <span class="glossary-title" data-i18n="glossary_title">📖 术语速查词典 // Hardware Glossary</span>
-        <span id="glossary-count" class="glossary-count">25 terms</span>
+        <span id="glossary-count" class="glossary-count">27 terms</span>
       </div>
       <button id="glossary-close" class="small" type="button" title="Close (Esc)">&#10005; Close</button>
     </div>
@@ -1290,6 +1341,11 @@ def _studio_html() -> str:
     lbl_ldp:        { bi: 'LDP 护眼联锁', en: 'LDP Safety Interlock', zh: 'LDP 近距护眼联锁' },
     lbl_precision:  { bi: 'Depth Precision 深度精度', en: 'Depth Precision', zh: '深度量化精度' },
     lbl_irstream:   { bi: 'IR Stream 红外流', en: 'IR Stream', zh: '红外原始流' },
+    lbl_irres:      { bi: 'IR Res 红外分辨率', en: 'IR Resolution', zh: '红外分辨率' },
+    lbl_irmode:     { bi: 'IR Filter 红外画质', en: 'IR Filter', zh: '红外画质模式' },
+    opt_ir_despeckle: { bi: 'De-Speckle 滤除散斑夜视', en: 'De-Speckle Night-Vision', zh: '散斑滤除平滑夜视' },
+    opt_ir_soft:    { bi: 'Soft 16-bit 柔和降噪', en: 'Soft 16-bit Gamma + EMA', zh: '16位柔和时域降噪' },
+    opt_ir_speckle: { bi: 'Raw CLAHE 原始激光散斑', en: 'Raw Speckle (CLAHE)', zh: '原始激光散斑增强' },
     grp_gain:       { bi: 'Sensor Gain & Exposure 增益与曝光', en: 'Sensor Gain & Exposure', zh: '传感器增益与曝光' },
     lbl_irgain:     { bi: 'IR Gain 增益', en: 'IR Gain', zh: '红外增益' },
     lbl_irexp:      { bi: 'IR Exposure 曝光', en: 'IR Exposure', zh: '红外曝光' },
@@ -1434,6 +1490,20 @@ def _studio_html() -> str:
       phys: '决定底层驱动是否持续拉取 16-bit 红外散斑图像。部分 PrimeSense/MX400 固件对并发流较敏感，关闭 IR 流可释放少量 USB 带宽。',
       guide: '需要查看散斑图、活体红外材质核验或做对比抓拍时保持 ON。',
     },
+    irres: {
+      cat: 'Actuator',
+      head: 'IR Resolution — SXGA 1280×1024 / 1280×960 / VGA',
+      zhSub: '原生 1.31MP SXGA 红外传感器分辨率切换',
+      phys: 'Astra Pro 的 850nm 红外 CMOS 支持原生 1280×1024 SXGA 全幅面输出（相比 640×480 VGA 像素数提升 4.27×）。全屏放大观察激光散斑、人脸细节或暗场物体边缘更锐利。',
+      guide: '默认 1280×1024 SXGA (1.3MP)；若 USB 带宽紧张或需要更高帧率，可切至 1280×960 或 640×480。',
+    },
+    irmode: {
+      cat: 'Actuator',
+      head: 'IR Filter — Soft / De-Speckle / Raw CLAHE',
+      zhSub: '16-bit 红外流实时画质增强与散斑滤除模式',
+      phys: 'Soft 对原生 16-bit 数据执行伽马压缩与跨帧时域 EMA 降噪以保留自然层次；De-Speckle 叠加保边空间滤波抑平激光散斑颗粒形成平滑夜视画面；Raw CLAHE 则最大化局部散斑对比度用于光斑诊断。',
+      guide: '日常观察用 Soft；暗场看清人脸轮廓选 De-Speckle；检视 DOE 激光散斑点阵与聚焦质量选 Raw CLAHE。',
+    },
     irgain: {
       cat: 'Sensor',
       head: 'IR Gain — CMOS Analog/PGA Gain (100–600)',
@@ -1489,7 +1559,7 @@ def _studio_html() -> str:
     'fps', 'pts', 'ctr', 'valid', 'skew', 'mode',
     'density', 'denoise', 'colormode', 'ptsize',
     'vp_rgb', 'vp_depth', 'vp_ir', 'vp_doa',
-    'laser', 'ldp', 'precision', 'irstream',
+    'laser', 'ldp', 'precision', 'irstream', 'irres', 'irmode',
     'irgain', 'irexp', 'micgain',
     'ircompare', 'liveness', 'body3d', 'telemetry',
   ];
@@ -1505,7 +1575,7 @@ def _studio_html() -> str:
 
   const ZOOM_CHANNELS = ['rgb', 'depth', 'ir', 'doa'];
   let zoomMode = null;
-  let lastFrameMeta = { fps: '--', pts: '--', ctr: '--', val: '--', skew: '--', prec: '--' };
+  let lastFrameMeta = { fps: '--', pts: '--', ctr: '--', val: '--', skew: '--', prec: '--', irRes: '--' };
   let lastFrameImgs = { rgb: null, depth: null, ir: null };
   let lastDoaData = null;
   let doaAutoEnabled = false;
@@ -2167,7 +2237,14 @@ def _studio_html() -> str:
   function updateZoomHeaderMetrics() {
     if (!zoomMode) return;
     const m = el('zoom-metrics');
-    if (zoomMode === 'rgb' || zoomMode === 'depth' || zoomMode === 'ir') {
+    if (zoomMode === 'ir') {
+      const irPart = (lastFrameMeta.irRes && lastFrameMeta.irRes !== '--')
+        ? `IR ${lastFrameMeta.irRes} | `
+        : '';
+      m.textContent =
+        `${irPart}FPS ${lastFrameMeta.fps} | CTR ${lastFrameMeta.ctr} mm | VALID ${lastFrameMeta.val}% | ` +
+        `SKEW ${lastFrameMeta.skew} ms | ${lastFrameMeta.prec}`;
+    } else if (zoomMode === 'rgb' || zoomMode === 'depth') {
       m.textContent =
         `FPS ${lastFrameMeta.fps} | CTR ${lastFrameMeta.ctr} mm | VALID ${lastFrameMeta.val}% | ` +
         `SKEW ${lastFrameMeta.skew} ms | ${lastFrameMeta.prec}`;
@@ -2353,8 +2430,9 @@ def _studio_html() -> str:
     }
     const stride = el('pc-density') ? el('pc-density').value : '2';
     const smooth = (el('pc-smooth') && el('pc-smooth').checked) ? '1' : '0';
+    const irMode = el('sel-ir-mode') ? el('sel-ir-mode').value : 'soft';
     const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const ws = new WebSocket(`${proto}//${location.host}/ws/stream?stride=${stride}&smooth=${smooth}`);
+    const ws = new WebSocket(`${proto}//${location.host}/ws/stream?stride=${stride}&smooth=${smooth}&ir_mode=${encodeURIComponent(irMode)}`);
     activeWs = ws;
     ws.onopen = () => {
       el('conn-pill').textContent = 'WS LIVE';
@@ -2420,6 +2498,15 @@ def _studio_html() -> str:
           el('zoom-placeholder').style.display = 'none';
         }
       }
+      if (Array.isArray(msg.ir_resolution) && msg.ir_resolution.length === 2) {
+        const resStr = `${msg.ir_resolution[0]}×${msg.ir_resolution[1]}`;
+        lastFrameMeta.irRes = resStr;
+        const badge = el('ir-res-badge');
+        if (badge) {
+          badge.textContent = resStr;
+          badge.style.display = 'inline-block';
+        }
+      }
       if (msg.ir_jpg_b64) {
         const url = `data:image/jpeg;base64,${msg.ir_jpg_b64}`;
         lastFrameImgs.ir = url;
@@ -2446,6 +2533,12 @@ def _studio_html() -> str:
   connectWS();
   if (el('pc-density')) el('pc-density').addEventListener('change', () => connectWS());
   if (el('pc-smooth')) el('pc-smooth').addEventListener('change', () => connectWS());
+  if (el('sel-ir-mode')) el('sel-ir-mode').addEventListener('change', () => connectWS());
+  if (el('sel-ir-res')) {
+    el('sel-ir-res').addEventListener('change', (e) => {
+      postControl({ ir_resolution: e.target.value });
+    });
+  }
 
   // ---------------- REST API Controls ----------------
   async function postControl(payload) {
@@ -2475,6 +2568,20 @@ def _studio_html() -> str:
     if (typeof t.ir_exposure === 'number') {
       el('sl-ir-exp').value = t.ir_exposure;
       el('val-ir-exp').textContent = t.ir_exposure;
+    }
+    if (t.extra && Array.isArray(t.extra.ir_resolution) && t.extra.ir_resolution.length === 2) {
+      const irVal = `${t.extra.ir_resolution[0]}x${t.extra.ir_resolution[1]}`;
+      const selIr = el('sel-ir-res');
+      if (selIr && Array.from(selIr.options || []).some((o) => o.value === irVal)) {
+        selIr.value = irVal;
+      }
+      const resStr = `${t.extra.ir_resolution[0]}×${t.extra.ir_resolution[1]}`;
+      lastFrameMeta.irRes = resStr;
+      const badge = el('ir-res-badge');
+      if (badge) {
+        badge.textContent = resStr;
+        badge.style.display = 'inline-block';
+      }
     }
   }
 
@@ -2673,7 +2780,12 @@ def create_studio_app(
         if state["camera"] is None:
             from orbbec_pro.hal import AstraProCamera
 
-            cam = AstraProCamera(precision=DepthPrecision.UM_100, enable_ir=True)
+            cam = AstraProCamera(
+                precision=DepthPrecision.UM_100,
+                enable_ir=True,
+                ir_width=1280,
+                ir_height=1024,
+            )
             state["camera"] = cam
             state["owns_camera"] = True
             await asyncio.to_thread(cam.start)
@@ -2699,7 +2811,7 @@ def create_studio_app(
 
     app = FastAPI(
         title="Orbbec Astra Pro 3D Web Studio",
-        version="0.1.3",
+        version="0.1.4",
         lifespan=lifespan,
     )
     app.state.studio_state = state
@@ -2747,6 +2859,14 @@ def create_studio_app(
                     cam.set_ir_enabled(req.ir_enabled)
                     state["ir_enabled"] = req.ir_enabled
                     applied["ir_enabled"] = req.ir_enabled
+                if req.ir_resolution is not None and hasattr(cam, "set_ir_resolution"):
+                    w_str, h_str = req.ir_resolution.split("x", 1)
+                    w, h = int(w_str), int(h_str)
+                    res = cam.set_ir_resolution(w, h, 30)
+                    if isinstance(res, (tuple, list)) and len(res) == 2:
+                        applied["ir_resolution"] = [int(res[0]), int(res[1])]
+                    else:
+                        applied["ir_resolution"] = [w, h]
                 if req.ir_gain is not None:
                     ok = cam.set_ir_gain(req.ir_gain)
                     applied["ir_gain"] = {"requested": req.ir_gain, "ok": bool(ok)}
@@ -2885,6 +3005,7 @@ def create_studio_app(
         websocket: WebSocket,
         stride: int = Query(default=3, ge=1, le=8),
         smooth: int = Query(default=0, ge=0, le=1),
+        ir_mode: Literal["soft", "despeckle", "speckle"] = Query(default="soft"),
     ) -> None:
         await websocket.accept()
         cam = state["camera"]
@@ -2894,6 +3015,7 @@ def create_studio_app(
             return
 
         prev_depth: dict[str, np.ndarray | None] = {"mm": None}
+        prev_ir: dict[str, np.ndarray | None] = {"accum": None}
 
         def _grab_payload() -> dict[str, Any]:
             with cam_lock:
@@ -2911,7 +3033,12 @@ def create_studio_app(
                     bundle,
                     depth=dataclasses.replace(bundle.depth, depth_mm=filtered),
                 )
-            return _build_stream_payload(bundle, stride=stride)
+            return _build_stream_payload(
+                bundle,
+                stride=stride,
+                ir_mode=ir_mode,
+                prev_ir_state=prev_ir,
+            )
 
         try:
             while True:
