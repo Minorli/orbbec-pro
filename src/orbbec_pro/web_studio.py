@@ -541,6 +541,11 @@ def _studio_html() -> str:
           <span>Interactive 3D Metric Point Cloud (mm)</span>
           <div class="actions">
             <span id="renderer-badge" class="pill" style="padding:2px 8px;font-size:10px;">INIT</span>
+            <select id="pc-color-mode" style="background:var(--panel-alt);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:2px 6px;font-size:11px;">
+              <option value="auto" selected>Color: Auto (Dark Night-Vision)</option>
+              <option value="rgb">Color: True RGB</option>
+              <option value="depth">Color: 3D Depth Heatmap</option>
+            </select>
             <label style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--muted);">
               Pt Size
               <input id="pt-size" type="range" min="1" max="8" step="0.5" value="2.5" style="width:70px;" />
@@ -901,6 +906,35 @@ def _studio_html() -> str:
   }
   drawDoaRadar(null);
 
+  function applyPointColorMode(xyz, rgb, mode) {
+    const n = xyz.length / 3;
+    if (n === 0) return rgb;
+    let useDepth = (mode === 'depth');
+    if (mode === 'auto') {
+      let sum = 0, step = Math.max(1, Math.floor(n / 400));
+      let cnt = 0;
+      for (let i = 0; i < n; i += step) {
+        sum += rgb[i * 3] + rgb[i * 3 + 1] + rgb[i * 3 + 2];
+        cnt += 3;
+      }
+      useDepth = (cnt > 0 && (sum / cnt) < 24);
+    }
+    if (!useDepth) return rgb;
+    const out = new Uint8Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const z = xyz[i * 3 + 2];
+      const t = Math.max(0, Math.min(1, (z - 450) / 3200));
+      // Vivid night-vision turbo-like ramp (near=warm amber/red -> mid=emerald/cyan -> far=deep blue)
+      const r = Math.round(255 * Math.max(0, Math.min(1, 1.6 - Math.abs(t - 0.18) * 3.4)));
+      const g = Math.round(255 * Math.max(0, Math.min(1, 1.5 - Math.abs(t - 0.50) * 3.0)));
+      const b = Math.round(255 * Math.max(0, Math.min(1, 1.6 - Math.abs(t - 0.82) * 3.2)));
+      out[i * 3] = r;
+      out[i * 3 + 1] = g;
+      out[i * 3 + 2] = b;
+    }
+    return out;
+  }
+
   // ---------------- Boot Renderer & WebSocket ----------------
   const pcRenderer = await initPointCloudRenderer(el('pc-container'));
   el('pt-size').addEventListener('input', (e) => pcRenderer.setPointSize(parseFloat(e.target.value)));
@@ -953,7 +987,10 @@ def _studio_html() -> str:
         el('ph-ir').style.display = 'none';
       }
       if (msg.xyz_b64 && msg.point_count > 0) {
-        pcRenderer.updatePoints(decodeB64ToFloat32(msg.xyz_b64), decodeB64ToUint8(msg.rgb_b64));
+        const xyz = decodeB64ToFloat32(msg.xyz_b64);
+        const rawRgb = decodeB64ToUint8(msg.rgb_b64);
+        const mode = el('pc-color-mode') ? el('pc-color-mode').value : 'auto';
+        pcRenderer.updatePoints(xyz, applyPointColorMode(xyz, rawRgb, mode));
       }
     };
   }
