@@ -1,0 +1,317 @@
+diff --git a/Source/Core/Makefile b/Source/Core/Makefile
+index a3bb73f..3edf27c 100644
+--- a/Source/Core/Makefile
++++ b/Source/Core/Makefile
+@@ -15,14 +15,14 @@ SRC_FILES = \
+ 	../../ThirdParty/LibJPEG/*.c \
+ 
+ ifeq ("$(OSTYPE)","Darwin")
+-	INC_DIRS += /opt/local/include
+-	LIB_DIRS += /opt/local/lib
++	INC_DIRS += $(LIBUSB_PREFIX)/include
++	LIB_DIRS += $(LIBUSB_PREFIX)/lib
+ 	LDFLAGS += -framework CoreFoundation -framework IOKit
+ endif
+ 
+ LIB_NAME = OpenNI2
+ 
+-LIB_DIRS = ../../ThirdParty/PSCommon/XnLib/Bin/$(PLATFORM)-$(CFG)
++LIB_DIRS += ../../ThirdParty/PSCommon/XnLib/Bin/$(PLATFORM)-$(CFG)
+ USED_LIBS = XnLib dl pthread
+ ifneq ("$(OSTYPE)","Darwin")
+         USED_LIBS += rt  
+diff --git a/Source/Core/OniDevice.cpp b/Source/Core/OniDevice.cpp
+index 24511f0..3ef95ff 100644
+--- a/Source/Core/OniDevice.cpp
++++ b/Source/Core/OniDevice.cpp
+@@ -73,6 +73,10 @@ OniStatus Device::open(const char* mode)
+ 
+ OniStatus Device::close()
+ {
++	if (m_openCount <= 0)
++	{
++		return ONI_STATUS_OK;
++	}
+ 	--m_openCount;
+ 
+ 	if (m_openCount == 0)
+diff --git a/Source/DepthUtils/Makefile b/Source/DepthUtils/Makefile
+index ce4de1f..2d6fee5 100644
+--- a/Source/DepthUtils/Makefile
++++ b/Source/DepthUtils/Makefile
+@@ -12,8 +12,8 @@ SRC_FILES = \
+ 	*.cpp \
+ 
+ ifeq ("$(OSTYPE)","Darwin")
+-	INC_DIRS += /opt/local/include
+-	LIB_DIRS += /opt/local/lib
++	INC_DIRS += $(LIBUSB_PREFIX)/include
++	LIB_DIRS += $(LIBUSB_PREFIX)/lib
+ 	LDFLAGS += -framework CoreFoundation -framework IOKit
+ endif
+ 
+diff --git a/Source/Drivers/PS1080/Makefile b/Source/Drivers/PS1080/Makefile
+index fdcc213..d6edad6 100644
+--- a/Source/Drivers/PS1080/Makefile
++++ b/Source/Drivers/PS1080/Makefile
+@@ -21,8 +21,8 @@ SRC_FILES = \
+ 
+ 
+ ifeq ("$(OSTYPE)","Darwin")
+-	INC_DIRS += /opt/local/include
+-	LIB_DIRS += /opt/local/lib
++	INC_DIRS += $(LIBUSB_PREFIX)/include
++	LIB_DIRS += $(LIBUSB_PREFIX)/lib
+ 	LDFLAGS += -framework CoreFoundation -framework IOKit
+ endif
+ 
+@@ -34,7 +34,7 @@ USED_LIBS = XnLib dl pthread DepthUtils
+ ifneq ("$(OSTYPE)","Darwin")
+         USED_LIBS += rt usb-1.0 udev
+ else
+-	USED_LIBS += usb-1.0.0
++	USED_LIBS += usb-1.0
+ endif
+ 
+ CFLAGS += -Wall
+diff --git a/Source/Drivers/PS1080/Sensor/XnDeviceEnumeration.cpp b/Source/Drivers/PS1080/Sensor/XnDeviceEnumeration.cpp
+index 5cfda9e..55c1b57 100644
+--- a/Source/Drivers/PS1080/Sensor/XnDeviceEnumeration.cpp
++++ b/Source/Drivers/PS1080/Sensor/XnDeviceEnumeration.cpp
+@@ -33,10 +33,19 @@ XN_CRITICAL_SECTION_HANDLE XnDeviceEnumeration::ms_lock;
+ 
+ XnDeviceEnumeration::XnUsbId XnDeviceEnumeration::ms_supportedProducts[] = 
+ {
++	// PrimeSense devices
+ 	{ 0x1D27, 0x0500 },
+ 	{ 0x1D27, 0x0600 },
+ 	{ 0x1D27, 0x0601 },
+ 	{ 0x1D27, 0x0609 },
++	// Orbbec Astra family (PS1080-compatible)
++	{ 0x2BC5, 0x0401 }, // Astra
++	{ 0x2BC5, 0x0402 }, // Astra S
++	{ 0x2BC5, 0x0403 }, // Astra Pro
++	{ 0x2BC5, 0x0404 }, // Astra Mini
++	{ 0x2BC5, 0x0407 }, // Astra Pro Plus
++	{ 0x2BC5, 0x040f }, // Astra Pro Plus (alt PID)
++	{ 0x2BC5, 0x060e }, // Dabai
+ };
+ 
+ XnUInt32 XnDeviceEnumeration::ms_supportedProductsCount = sizeof(XnDeviceEnumeration::ms_supportedProducts) / sizeof(XnDeviceEnumeration::ms_supportedProducts[0]);
+@@ -124,8 +133,23 @@ void XnDeviceEnumeration::OnConnectivityEvent(const XnChar* uri, XnUSBEventType
+ 			deviceInfo.usbVendorId = usbId.vendorID;
+ 			deviceInfo.usbProductId = usbId.productID;
+ 			xnOSStrCopy(deviceInfo.uri, uri, sizeof(deviceInfo.uri));
+-			xnOSStrCopy(deviceInfo.vendor, "PrimeSense", sizeof(deviceInfo.vendor));
+-			xnOSStrCopy(deviceInfo.name, "PS1080", sizeof(deviceInfo.name));
++			if (usbId.vendorID == 0x2BC5)
++			{
++				xnOSStrCopy(deviceInfo.vendor, "Orbbec", sizeof(deviceInfo.vendor));
++				if (usbId.productID == 0x0403)
++				{
++					xnOSStrCopy(deviceInfo.name, "Astra Pro", sizeof(deviceInfo.name));
++				}
++				else
++				{
++					xnOSStrCopy(deviceInfo.name, "Astra", sizeof(deviceInfo.name));
++				}
++			}
++			else
++			{
++				xnOSStrCopy(deviceInfo.vendor, "PrimeSense", sizeof(deviceInfo.vendor));
++				xnOSStrCopy(deviceInfo.name, "PS1080", sizeof(deviceInfo.name));
++			}
+ 
+ 			// add it to hash
+ 			ms_devices.Set(uri, deviceInfo);
+diff --git a/ThirdParty/GL/glh/glh_linear.h b/ThirdParty/GL/glh/glh_linear.h
+index 422c05f..89c1d6d 100644
+--- a/ThirdParty/GL/glh/glh_linear.h
++++ b/ThirdParty/GL/glh/glh_linear.h
+@@ -77,11 +77,14 @@ glh_linear.h
+ #define     GLH_EPSILON         GLH_REAL(10e-6)
+ #define     GLH_PI              GLH_REAL(3.1415926535897932384626433832795)    
+ 
+-#define     equivalent(a,b)     (((a < b + GLH_EPSILON) && (a > b - GLH_EPSILON)) ? true : false)
+-
+ namespace glh
+ {
+ 
++	inline bool equivalent(GLH_REAL a, GLH_REAL b)
++	{
++		return ((a < b + GLH_EPSILON) && (a > b - GLH_EPSILON));
++	}
++
+ 	inline GLH_REAL to_degrees(GLH_REAL radians) { return radians*GLH_RAD_TO_DEG; }
+ 	inline GLH_REAL to_radians(GLH_REAL degrees) { return degrees*GLH_DEG_TO_RAD; }
+ 
+diff --git a/ThirdParty/PSCommon/BuildSystem/CommonCppMakefile b/ThirdParty/PSCommon/BuildSystem/CommonCppMakefile
+index af28ecc..aa5bc8f 100644
+--- a/ThirdParty/PSCommon/BuildSystem/CommonCppMakefile
++++ b/ThirdParty/PSCommon/BuildSystem/CommonCppMakefile
+@@ -88,7 +88,7 @@ ifneq "$(LIB_NAME)" ""
+ 	else
+ 		LDFLAGS += -undefined error
+ 		OUTPUT_NAME = lib$(LIB_NAME).dylib
+-		OUTPUT_COMMAND = $(CXX) -o $(OUTPUT_FILE) $(OBJ_FILES) $(LDFLAGS) -dynamiclib -headerpad_max_install_names -install_name $(OUTPUT_NAME)
++		OUTPUT_COMMAND = $(CXX) -o $(OUTPUT_FILE) $(OBJ_FILES) $(LDFLAGS) -dynamiclib -headerpad_max_install_names -install_name @rpath/$(OUTPUT_NAME)
+ 	endif
+ endif
+ ifneq "$(EXE_NAME)" ""
+diff --git a/ThirdParty/PSCommon/BuildSystem/CommonDefs.mak b/ThirdParty/PSCommon/BuildSystem/CommonDefs.mak
+index dd88b04..ebc09c2 100644
+--- a/ThirdParty/PSCommon/BuildSystem/CommonDefs.mak
++++ b/ThirdParty/PSCommon/BuildSystem/CommonDefs.mak
+@@ -6,6 +6,9 @@ ifndef CFG
+     CFG = Release
+ endif
+ 
++# get the OS type early for Darwin cross-arch and Homebrew libusb detection
++OSTYPE := $(shell uname -s)
++
+ # find out the platform on which we're running
+ MACHINE = $(shell uname -m)
+ ifneq (,$(findstring x86_64,$(MACHINE)))
+@@ -16,6 +19,8 @@ else ifneq (,$(findstring i686,$(MACHINE)))
+ 	HOST_PLATFORM = x86
+ else ifneq (,$(findstring i386,$(MACHINE)))
+ 	HOST_PLATFORM = x86
++else ifneq (,$(filter arm64 aarch64,$(MACHINE)))
++	HOST_PLATFORM = Arm64
+ else ifneq (,$(findstring arm,$(MACHINE)))
+ 	HOST_PLATFORM = Arm
+ else
+@@ -27,13 +32,27 @@ ifeq "$(PLATFORM)" ""
+ 	PLATFORM = $(HOST_PLATFORM)
+ else
+ 	ifneq "$(PLATFORM)" "$(HOST_PLATFORM)"
+-		# cross compiling. Take CXX and STAGING_DIR from environment
+-		PLATFORM_UPPER = $(shell echo $(PLATFORM) | tr 'a-z' 'A-Z')
+-		DUMMY:=$(eval CXX = $($(PLATFORM_UPPER)_CXX))
+-		DUMMY:=$(eval TARGET_SYS_ROOT = $($(PLATFORM_UPPER)_STAGING))
+-		
+-		ifeq "$(and $(CXX), $(TARGET_SYS_ROOT))" ""
+-			DUMMY:=$(error Cross-Compilation error. Can't find $(PLATFORM_UPPER)_CXX and $(PLATFORM_UPPER)_STAGING)
++		# On macOS, Xcode clang natively supports both -arch arm64 and -arch x86_64
++		ifneq ("$(OSTYPE)","Darwin")
++			# cross compiling. Take CXX and STAGING_DIR from environment
++			PLATFORM_UPPER = $(shell echo $(PLATFORM) | tr 'a-z' 'A-Z')
++			DUMMY:=$(eval CXX = $($(PLATFORM_UPPER)_CXX))
++			DUMMY:=$(eval TARGET_SYS_ROOT = $($(PLATFORM_UPPER)_STAGING))
++
++			ifeq "$(and $(CXX), $(TARGET_SYS_ROOT))" ""
++				DUMMY:=$(error Cross-Compilation error. Can't find $(PLATFORM_UPPER)_CXX and $(PLATFORM_UPPER)_STAGING)
++			endif
++		endif
++	endif
++endif
++
++# Dynamic libusb prefix resolution on macOS (Homebrew Apple Silicon / Intel / MacPorts)
++ifeq ("$(OSTYPE)","Darwin")
++	ifndef LIBUSB_PREFIX
++		ifeq ("$(PLATFORM)","Arm64")
++			LIBUSB_PREFIX := $(shell if [ -d /opt/homebrew/opt/libusb ]; then echo /opt/homebrew/opt/libusb; elif [ -d /opt/homebrew ]; then echo /opt/homebrew; elif [ -d /usr/local/opt/libusb ]; then echo /usr/local/opt/libusb; elif [ -d /usr/local/include/libusb-1.0 ]; then echo /usr/local; else echo /opt/local; fi)
++		else
++			LIBUSB_PREFIX := $(shell if [ -d /usr/local/opt/libusb ]; then echo /usr/local/opt/libusb; elif [ -d /usr/local/include/libusb-1.0 ]; then echo /usr/local; elif [ -d /opt/homebrew/opt/libusb ]; then echo /opt/homebrew/opt/libusb; else echo /opt/local; fi)
+ 		endif
+ 	endif
+ endif
+@@ -53,9 +72,6 @@ OUTPUT_FILE = $(OUT_DIR)/$(OUTPUT_NAME)
+ # take this file's dir
+ COMMON_MAK_DIR = $(dir $(lastword $(MAKEFILE_LIST)))
+ 
+-# get the OS type
+-OSTYPE := $(shell uname -s)
+-
+ # platform specific args
+ include $(COMMON_MAK_DIR)Platform.$(PLATFORM)
+ 
+diff --git a/ThirdParty/PSCommon/BuildSystem/Platform.Arm64 b/ThirdParty/PSCommon/BuildSystem/Platform.Arm64
+new file mode 100644
+index 0000000..bb3757c
+--- /dev/null
++++ b/ThirdParty/PSCommon/BuildSystem/Platform.Arm64
+@@ -0,0 +1,12 @@
++# Apple Silicon (macOS arm64) and Linux aarch64 defaults
++export GLUT_SUPPORTED=0
++
++ifeq ("$(OSTYPE)","Darwin")
++	MACOSX_DEPLOYMENT_TARGET ?= 11.0
++	CFLAGS += -arch arm64 -mmacosx-version-min=$(MACOSX_DEPLOYMENT_TARGET) -std=c++14 -Wno-deprecated-declarations -Wno-ignored-attributes
++	LDFLAGS += -arch arm64 -mmacosx-version-min=$(MACOSX_DEPLOYMENT_TARGET)
++else
++	ifeq "$(CFG)" "Release"
++		CFLAGS += -O3 -fno-tree-pre -fno-strict-aliasing
++	endif
++endif
+diff --git a/ThirdParty/PSCommon/BuildSystem/Platform.x86 b/ThirdParty/PSCommon/BuildSystem/Platform.x86
+index 04dd480..b0925eb 100644
+--- a/ThirdParty/PSCommon/BuildSystem/Platform.x86
++++ b/ThirdParty/PSCommon/BuildSystem/Platform.x86
+@@ -6,9 +6,10 @@ ifndef SSE_GENERATION
+ endif
+ 
+ ifeq ("$(OSTYPE)","Darwin")
+-	# Making the binary a universal one (x86 + x64)
+-	CFLAGS += -arch i386 -arch x86_64
+-	LDFLAGS += -arch i386 -arch x86_64
++	# Modern Xcode dropped 32-bit i386 macOS support; target x86_64 only
++	MACOSX_DEPLOYMENT_TARGET ?= 11.0
++	CFLAGS += -arch x86_64 -mmacosx-version-min=$(MACOSX_DEPLOYMENT_TARGET) -std=c++14 -Wno-deprecated-declarations -Wno-ignored-attributes
++	LDFLAGS += -arch x86_64 -mmacosx-version-min=$(MACOSX_DEPLOYMENT_TARGET)
+ endif
+ 
+ ifeq ($(SSE_GENERATION), 2)
+diff --git a/ThirdParty/PSCommon/XnLib/Source/Linux/XnLinuxUSB.cpp b/ThirdParty/PSCommon/XnLib/Source/Linux/XnLinuxUSB.cpp
+index 3db8048..e0643db 100644
+--- a/ThirdParty/PSCommon/XnLib/Source/Linux/XnLinuxUSB.cpp
++++ b/ThirdParty/PSCommon/XnLib/Source/Linux/XnLinuxUSB.cpp
+@@ -752,9 +752,9 @@ XN_C_API XnStatus xnUSBOpenDeviceByPath(const XnUSBConnectionString strDevicePat
+ 	XnUInt16 nProductID = 0;
+ 	XnUInt8 nBus = 0;
+ 	XnUInt8 nAddress = 0;
+-	sscanf(strDevicePath, "%hx/%hx@%hhu/%hhu", &nVendorID, &nProductID, &nBus, &nAddress);
+-	
+-	if (nVendorID == 0 || nProductID == 0 || nBus == 0 || nAddress == 0)
++	// Apple Silicon USB root controllers report bus number 0, so nBus == 0 is valid.
++	if (sscanf(strDevicePath, "%hx/%hx@%hhu/%hhu", &nVendorID, &nProductID, &nBus, &nAddress) != 4 ||
++	    nVendorID == 0 || nProductID == 0 || nAddress == 0)
+ 	{
+ 		XN_LOG_WARNING_RETURN(XN_STATUS_USB_DEVICE_OPEN_FAILED, "Invalid connection string: %s", strDevicePath);
+ 	}
+diff --git a/ThirdParty/PSCommon/XnLib/Source/Makefile b/ThirdParty/PSCommon/XnLib/Source/Makefile
+index 9df62c8..e0d981a 100644
+--- a/ThirdParty/PSCommon/XnLib/Source/Makefile
++++ b/ThirdParty/PSCommon/XnLib/Source/Makefile
+@@ -10,8 +10,8 @@ SRC_FILES = \
+ 	Linux/*.cpp
+ 
+ ifeq ("$(OSTYPE)","Darwin")
+-	INC_DIRS += /opt/local/include
+-	LIB_DIRS += /opt/local/lib
++	INC_DIRS += $(LIBUSB_PREFIX)/include
++	LIB_DIRS += $(LIBUSB_PREFIX)/lib
+ 	LDFLAGS += -framework CoreFoundation -framework IOKit
+ endif
+ 
+diff --git a/ThirdParty/PSCommon/XnLib/ThirdParty/GL/glh/glh_linear.h b/ThirdParty/PSCommon/XnLib/ThirdParty/GL/glh/glh_linear.h
+index 422c05f..89c1d6d 100644
+--- a/ThirdParty/PSCommon/XnLib/ThirdParty/GL/glh/glh_linear.h
++++ b/ThirdParty/PSCommon/XnLib/ThirdParty/GL/glh/glh_linear.h
+@@ -77,11 +77,14 @@ glh_linear.h
+ #define     GLH_EPSILON         GLH_REAL(10e-6)
+ #define     GLH_PI              GLH_REAL(3.1415926535897932384626433832795)    
+ 
+-#define     equivalent(a,b)     (((a < b + GLH_EPSILON) && (a > b - GLH_EPSILON)) ? true : false)
+-
+ namespace glh
+ {
+ 
++	inline bool equivalent(GLH_REAL a, GLH_REAL b)
++	{
++		return ((a < b + GLH_EPSILON) && (a > b - GLH_EPSILON));
++	}
++
+ 	inline GLH_REAL to_degrees(GLH_REAL radians) { return radians*GLH_RAD_TO_DEG; }
+ 	inline GLH_REAL to_radians(GLH_REAL degrees) { return degrees*GLH_DEG_TO_RAD; }
+ 

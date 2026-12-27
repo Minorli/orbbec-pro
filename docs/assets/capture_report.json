@@ -1,0 +1,78 @@
+{
+  "precision": "100um",
+  "warmup_frames": 8,
+  "depth_stats": {
+    "width": 640,
+    "height": 480,
+    "valid_pixels": 283672,
+    "valid_ratio": 0.9234,
+    "center_mm": 1227.7,
+    "min_mm": 915.6,
+    "p10_mm": 998.4,
+    "median_mm": 1327.7,
+    "p90_mm": 3118.4,
+    "max_mm": 3612.2
+  },
+  "depth_intrinsics": {
+    "width": 640,
+    "height": 480,
+    "fx": 570.3422090067767,
+    "fy": 570.3422180043582,
+    "cx": 320.0,
+    "cy": 240.0,
+    "hfov_rad": 1.0225999355316162,
+    "vfov_rad": 0.7966156601905823
+  },
+  "rgb_intrinsics": {
+    "width": 640,
+    "height": 480,
+    "fx": 554.256,
+    "fy": 554.256,
+    "cx": 320.0,
+    "cy": 240.0,
+    "hfov_rad": 1.0472,
+    "vfov_rad": 0.815
+  },
+  "rgb_depth_skew_ms": -14.008774,
+  "point_count": 283672,
+  "ply_path": "docs/assets/pointcloud.ply",
+  "audio_doa": {
+    "azimuth_deg": -27.417835741088403,
+    "tdoa_us": -75.1797767624191,
+    "confidence": 0.4205462415922273,
+    "rms_left_dbfs": -43.7028131966509,
+    "rms_right_dbfs": -45.6139716163749,
+    "peak_dbfs": -32.16077148370263,
+    "dominant_freq_hz": 248.046875
+  },
+  "audio_error": null,
+  "telemetry": {
+    "uri": "2bc5/0403@1/16",
+    "vendor": "Orbbec",
+    "name": "Astra",
+    "serial_number": "17122210243",
+    "firmware_version": "5.8.22",
+    "usb_vid": 11205,
+    "usb_pid": 1027,
+    "rgb_device_path": "/dev/orbbec-rgb-0",
+    "audio_alsa_device": "hw:Pro,0",
+    "laser_enabled": true,
+    "ldp_enabled": true,
+    "ir_gain": 96,
+    "ir_exposure": 1049,
+    "registration_supported": true,
+    "extra": {
+      "openni2_version": "2.3.0.86",
+      "precision": "100um",
+      "depth_resolution": [
+        640,
+        480
+      ],
+      "rgb_resolution": [
+        640,
+        480
+      ],
+      "ir_concurrent_supported": true
+    }
+  }
+}

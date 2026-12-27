@@ -1,0 +1,491 @@
+"""Hardware-free tests for the FastAPI 3D Web Studio and unified CLI."""
+
+from __future__ import annotations
+
+import base64
+import importlib.util
+import json
+import sys
+import types
+from typing import Any
+
+import numpy as np
+import pytest
+from fastapi.testclient import TestClient
+
+from orbbec_pro.cli import _render_ascii_doa, build_parser, main
+from orbbec_pro.types import (
+    BodyPose3D,
+    DEFAULT_DEPTH_INTRINSICS_640X480,
+    DEFAULT_RGB_INTRINSICS_640X480,
+    DepthFrame,
+    DepthPrecision,
+    DeviceTelemetry,
+    IRFrame,
+    Joint3D,
+    LivenessVerdict,
+    PointCloudData,
+    RGBFrame,
+    SoundDOA,
+    SyncedFrameBundle,
+)
+from orbbec_pro.web_studio import create_studio_app
+
+
+def _make_synthetic_bundle(
+    width: int = 160,
+    height: int = 120,
+    precision: DepthPrecision = DepthPrecision.UM_100,
+    frame_index: int = 1,
+    include_ir: bool = True,
+) -> SyncedFrameBundle:
+    """Build a small deterministic synthetic SyncedFrameBundle."""
+    yy, xx = np.mgrid[0:height, 0:width]
+    depth_mm = (1000.0 + 180.0 * np.sin(xx / 20.0) + 120.0 * np.cos(yy / 18.0)).astype(np.float32)
+    # Place a small invalid patch to verify valid_ratio handling
+    depth_mm[0:10, 0:10] = 0.0
+    scale = 10.0 if precision == DepthPrecision.UM_100 else 1.0
+    raw = np.round(depth_mm * scale).astype(np.uint16)
+
+    d_intr = DEFAULT_DEPTH_INTRINSICS_640X480.scaled(width, height)
+    r_intr = DEFAULT_RGB_INTRINSICS_640X480.scaled(width, height)
+
+    depth = DepthFrame(
+        raw=raw,
+        depth_mm=depth_mm,
+        precision=precision,
+        timestamp_ns=1_000_000_000 + frame_index * 33_333_333,
+        device_timestamp_us=1_000_000 + frame_index * 33_333,
+        frame_index=frame_index,
+        intrinsics=d_intr,
+    )
+
+    rgb_bgr = np.zeros((height, width, 3), dtype=np.uint8)
+    rgb_bgr[..., 0] = (xx * 255 // max(1, width - 1)).astype(np.uint8)
+    rgb_bgr[..., 1] = (yy * 255 // max(1, height - 1)).astype(np.uint8)
+    rgb_bgr[..., 2] = 140
+    rgb = RGBFrame(
+        bgr=rgb_bgr,
+        timestamp_ns=depth.timestamp_ns + 2_500_000,
+        frame_index=frame_index,
+        intrinsics=r_intr,
+    )
+
+    ir = None
+    if include_ir:
+        rng = np.random.default_rng(42 + frame_index)
+        ir_u16 = rng.integers(80, 900, size=(height, width), dtype=np.uint16)
+        ir = IRFrame(
+            ir_u16=ir_u16,
+            laser_enabled=True,
+            timestamp_ns=depth.timestamp_ns,
+            device_timestamp_us=depth.device_timestamp_us,
+            frame_index=frame_index,
+        )
+
+    return SyncedFrameBundle(depth=depth, rgb=rgb, ir=ir, rgb_depth_skew_ms=2.5)
+
+
+class FakeAstraProCamera:
+    """In-memory mock matching the locked AstraProCamera interface."""
+
+    def __init__(self) -> None:
+        self._running = False
+        self.precision = DepthPrecision.UM_100
+        self.laser = True
+        self.ldp = True
+        self.ir_enabled = True
+        self.ir_gain = 200
+        self.ir_exposure = 1200
+        self.frame_idx = 0
+
+    def start(self) -> None:
+        self._running = True
+
+    def stop(self) -> None:
+        self._running = False
+
+    @property
+    def is_running(self) -> bool:
+        return self._running
+
+    def __enter__(self) -> FakeAstraProCamera:
+        self.start()
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.stop()
+
+    def get_telemetry(self) -> DeviceTelemetry:
+        return DeviceTelemetry(
+            uri="mock://astra-pro/0",
+            vendor="ORBBEC",
+            name="Astra Pro (Fake)",
+            serial_number="FAKE-SN-0001",
+            firmware_version="5.8.22-mock",
+            usb_vid=0x2BC5,
+            usb_pid=0x0403,
+            rgb_device_path="/dev/video99",
+            audio_alsa_device="hw:99,0",
+            laser_enabled=self.laser,
+            ldp_enabled=self.ldp,
+            ir_gain=self.ir_gain,
+            ir_exposure=self.ir_exposure,
+            registration_supported=False,
+            extra={"precision": self.precision.value},
+        )
+
+    def read_synced(self, timeout_ms: int = 1500) -> SyncedFrameBundle:
+        self.frame_idx += 1
+        return _make_synthetic_bundle(
+            precision=self.precision,
+            frame_index=self.frame_idx,
+            include_ir=self.ir_enabled,
+        )
+
+    def read_ir_frame(self, timeout_ms: int = 1500) -> IRFrame:
+        return _make_synthetic_bundle(include_ir=True).ir  # type: ignore[return-value]
+
+    def set_precision(self, precision: DepthPrecision) -> None:
+        self.precision = precision
+
+    def set_ir_enabled(self, enabled: bool) -> None:
+        self.ir_enabled = enabled
+
+    def set_laser(self, enabled: bool) -> bool:
+        self.laser = enabled
+        return True
+
+    def get_laser(self) -> bool | None:
+        return self.laser
+
+    def set_ldp(self, enabled: bool) -> bool:
+        self.ldp = enabled
+        return True
+
+    def get_ldp(self) -> bool | None:
+        return self.ldp
+
+    def set_ir_gain(self, gain: int) -> bool:
+        self.ir_gain = int(gain)
+        return True
+
+    def get_ir_gain(self) -> int | None:
+        return self.ir_gain
+
+    def set_ir_exposure(self, exposure: int) -> bool:
+        self.ir_exposure = int(exposure)
+        return True
+
+    def get_ir_exposure(self) -> int | None:
+        return self.ir_exposure
+
+    def capture_active_vs_passive_ir(self, settle_frames: int = 8) -> tuple[IRFrame, IRFrame]:
+        rng = np.random.default_rng(7)
+        # Active frame has strong high-frequency speckle
+        active_img = rng.integers(50, 1020, size=(120, 160), dtype=np.uint16)
+        # Passive frame is smooth low-variance NIR
+        passive_img = np.full((120, 160), 120, dtype=np.uint16)
+        active = IRFrame(
+            ir_u16=active_img,
+            laser_enabled=True,
+            timestamp_ns=1_000,
+            device_timestamp_us=10,
+            frame_index=10,
+        )
+        passive = IRFrame(
+            ir_u16=passive_img,
+            laser_enabled=False,
+            timestamp_ns=2_000,
+            device_timestamp_us=20,
+            frame_index=18,
+        )
+        return active, passive
+
+
+def _install_pointcloud_stub_if_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Install a minimal pure-numpy pointcloud stub only if the real sibling module is absent."""
+    if importlib.util.find_spec("orbbec_pro.pointcloud") is not None:
+        return
+
+    mod = types.ModuleType("orbbec_pro.pointcloud")
+
+    def depth_to_pointcloud(
+        depth: DepthFrame,
+        rgb: RGBFrame | None = None,
+        extrinsics: Any = None,
+        stride: int = 1,
+        min_depth_mm: float = 250.0,
+        max_depth_mm: float = 6000.0,
+    ) -> PointCloudData:
+        z = depth.depth_mm[::stride, ::stride]
+        h, w = z.shape
+        yy, xx = np.mgrid[0:h, 0:w]
+        valid = (z >= min_depth_mm) & (z <= max_depth_mm)
+        zv = z[valid].astype(np.float32)
+        xv = ((xx[valid] * stride - depth.intrinsics.cx) * zv / depth.intrinsics.fx).astype(np.float32)
+        yv = ((yy[valid] * stride - depth.intrinsics.cy) * zv / depth.intrinsics.fy).astype(np.float32)
+        pts = np.stack([xv, yv, zv], axis=-1) if zv.size else np.empty((0, 3), dtype=np.float32)
+        cols = None
+        if rgb is not None and zv.size:
+            sub = rgb.bgr[::stride, ::stride][valid]
+            cols = sub[:, ::-1].copy().astype(np.uint8)
+        return PointCloudData(points_xyz_mm=pts, colors_rgb=cols)
+
+    def colorize_depth(depth: DepthFrame, min_mm: float = 400.0, max_mm: float = 4000.0) -> np.ndarray:
+        norm = np.clip((depth.depth_mm - min_mm) / max(1.0, max_mm - min_mm), 0.0, 1.0)
+        u8 = (norm * 255.0).astype(np.uint8)
+        return np.stack([u8, 255 - u8, u8 // 2], axis=-1)
+
+    def normalize_ir_u8(ir: IRFrame, clahe: bool = True) -> np.ndarray:
+        arr = ir.ir_u16
+        lo, hi = float(np.min(arr)), float(np.max(arr))
+        if hi <= lo:
+            return np.zeros(arr.shape, dtype=np.uint8)
+        return np.clip((arr.astype(np.float32) - lo) * 255.0 / (hi - lo), 0, 255).astype(np.uint8)
+
+    mod.depth_to_pointcloud = depth_to_pointcloud  # type: ignore[attr-defined]
+    mod.colorize_depth = colorize_depth  # type: ignore[attr-defined]
+    mod.normalize_ir_u8 = normalize_ir_u8  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "orbbec_pro.pointcloud", mod)
+
+
+@pytest.fixture()
+def fake_audio_module(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
+    state: dict[str, Any] = {"gain_db": None}
+    mod = types.ModuleType("orbbec_pro.audio_array")
+
+    def set_mic_gain_db(gain_db: float) -> float:
+        state["gain_db"] = float(gain_db)
+        return float(gain_db)
+
+    def discover_astra_audio_device() -> str:
+        return "hw:99,0"
+
+    def capture_audio_chunk(duration_s: float) -> dict[str, Any]:
+        return {"duration_s": duration_s}
+
+    def estimate_sound_doa(_chunk: Any) -> SoundDOA:
+        return SoundDOA(
+            azimuth_deg=-15.5,
+            tdoa_us=-42.1,
+            confidence=0.87,
+            rms_left_dbfs=-22.3,
+            rms_right_dbfs=-25.1,
+            peak_dbfs=-9.4,
+            dominant_freq_hz=880.0,
+        )
+
+    mod.set_mic_gain_db = set_mic_gain_db  # type: ignore[attr-defined]
+    mod.discover_astra_audio_device = discover_astra_audio_device  # type: ignore[attr-defined]
+    mod.capture_audio_chunk = capture_audio_chunk  # type: ignore[attr-defined]
+    mod.estimate_sound_doa = estimate_sound_doa  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "orbbec_pro.audio_array", mod)
+    return state
+
+
+@pytest.fixture()
+def fake_perception_module(monkeypatch: pytest.MonkeyPatch) -> None:
+    mod = types.ModuleType("orbbec_pro.perception_3d")
+
+    class FakeFaceLivenessEngine3D:
+        def evaluate(self, bundle: SyncedFrameBundle, extrinsics: Any = None) -> LivenessVerdict:
+            return LivenessVerdict(
+                is_live_3d_face=True,
+                face_detected=True,
+                confidence=0.94,
+                reject_reasons=[],
+                face_bbox_xywh=(20, 15, 60, 75),
+                nose_tip_depth_mm=650.2,
+                nose_to_cheek_relief_mm=24.8,
+                plane_fit_rms_residual_mm=9.5,
+                valid_depth_coverage=0.96,
+                ir_skin_reflectance_ok=True,
+            )
+
+        def annotate(self, bundle: SyncedFrameBundle, verdict: LivenessVerdict) -> np.ndarray:
+            return bundle.rgb.bgr.copy() if bundle.rgb is not None else np.zeros((120, 160, 3), dtype=np.uint8)
+
+    class FakeBodyGestureTracker3D:
+        def process(self, bundle: SyncedFrameBundle, extrinsics: Any = None) -> BodyPose3D:
+            return BodyPose3D(
+                joints={
+                    "left_shoulder": Joint3D("left_shoulder", 60.0, 40.0, -150.0, -80.0, 1200.0, 0.99, True),
+                    "right_shoulder": Joint3D("right_shoulder", 100.0, 40.0, 150.0, -80.0, 1200.0, 0.98, True),
+                },
+                torso_distance_mm=1200.0,
+                joint_angles_deg={"left_elbow_deg": 145.0},
+                active_gestures=["hand_raised"],
+                timestamp_ns=bundle.depth.timestamp_ns,
+            )
+
+        def annotate(self, bundle: SyncedFrameBundle, pose: BodyPose3D) -> np.ndarray:
+            return bundle.rgb.bgr.copy() if bundle.rgb is not None else np.zeros((120, 160, 3), dtype=np.uint8)
+
+    mod.FaceLivenessEngine3D = FakeFaceLivenessEngine3D  # type: ignore[attr-defined]
+    mod.BodyGestureTracker3D = FakeBodyGestureTracker3D  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "orbbec_pro.perception_3d", mod)
+
+
+def test_studio_index_and_telemetry() -> None:
+    cam = FakeAstraProCamera()
+    app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
+    with TestClient(app) as client:
+        assert cam.is_running is True
+
+        r_home = client.get("/")
+        assert r_home.status_code == 200
+        assert "ORBBEC ASTRA PRO" in r_home.text
+        assert "three.module.js" in r_home.text
+        assert "FallbackCanvas2DRenderer" in r_home.text
+        assert "/ws/stream" in r_home.text
+
+        r_tel = client.get("/api/telemetry")
+        assert r_tel.status_code == 200
+        tel = r_tel.json()
+        assert tel["serial_number"] == "FAKE-SN-0001"
+        assert tel["usb_vid"] == 0x2BC5
+        assert tel["laser_enabled"] is True
+
+    assert cam.is_running is False
+
+
+def test_studio_control_endpoint(fake_audio_module: dict[str, Any]) -> None:
+    cam = FakeAstraProCamera()
+    app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
+    with TestClient(app) as client:
+        res = client.post(
+            "/api/control",
+            json={
+                "laser": False,
+                "ldp": False,
+                "precision": "1mm",
+                "ir_enabled": False,
+                "ir_gain": 350,
+                "ir_exposure": 2500,
+                "mic_gain_db": 32.5,
+            },
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["ok"] is True
+        assert cam.laser is False
+        assert cam.ldp is False
+        assert cam.precision == DepthPrecision.MM_1
+        assert cam.ir_enabled is False
+        assert cam.ir_gain == 350
+        assert cam.ir_exposure == 2500
+        assert fake_audio_module["gain_db"] == 32.5
+        assert body["telemetry"]["laser_enabled"] is False
+        assert body["telemetry"]["ir_gain"] == 350
+
+
+def test_studio_ir_compare_and_perception_and_audio(
+    monkeypatch: pytest.MonkeyPatch,
+    fake_audio_module: dict[str, Any],
+    fake_perception_module: None,
+) -> None:
+    _install_pointcloud_stub_if_missing(monkeypatch)
+    cam = FakeAstraProCamera()
+    app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
+    with TestClient(app) as client:
+        r_ir = client.post("/api/ir-compare")
+        assert r_ir.status_code == 200
+        ir_data = r_ir.json()
+        assert len(base64.b64decode(ir_data["image_jpg_b64"])) > 500
+        assert ir_data["active_metrics"]["speckle_contrast"] > ir_data["passive_metrics"]["speckle_contrast"]
+        assert ir_data["active_metrics"]["laplacian_energy"] > ir_data["passive_metrics"]["laplacian_energy"]
+
+        r_fl = client.post("/api/face-liveness")
+        assert r_fl.status_code == 200
+        fl_data = r_fl.json()
+        assert fl_data["verdict"]["is_live_3d_face"] is True
+        assert len(base64.b64decode(fl_data["annotated_jpg_b64"])) > 200
+
+        r_b3 = client.post("/api/body-3d")
+        assert r_b3.status_code == 200
+        b3_data = r_b3.json()
+        assert b3_data["pose"]["torso_distance_mm"] == 1200.0
+        assert "hand_raised" in b3_data["pose"]["active_gestures"]
+
+        r_doa = client.get("/api/audio-doa")
+        assert r_doa.status_code == 200
+        doa = r_doa.json()
+        assert doa["azimuth_deg"] == pytest.approx(-15.5)
+        assert doa["confidence"] == pytest.approx(0.87)
+
+
+def test_studio_websocket_stream(monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_pointcloud_stub_if_missing(monkeypatch)
+    cam = FakeAstraProCamera()
+    app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws/stream?stride=3") as ws:
+            msg = ws.receive_json()
+            assert msg["type"] == "frame"
+            assert msg["stride"] == 3
+            assert msg["precision"] == "100um"
+            assert msg["rgb_depth_skew_ms"] == pytest.approx(2.5)
+            assert msg["center_depth_mm"] is not None
+            assert 0.0 < msg["valid_ratio"] <= 1.0
+            assert len(base64.b64decode(msg["rgb_jpg_b64"])) > 200
+            assert len(base64.b64decode(msg["depth_jpg_b64"])) > 200
+
+            pts_bytes = base64.b64decode(msg["xyz_b64"])
+            col_bytes = base64.b64decode(msg["rgb_b64"])
+            n_pts = msg["point_count"]
+            assert n_pts > 0
+            assert len(pts_bytes) == n_pts * 3 * 4  # float32
+            assert len(col_bytes) == n_pts * 3      # uint8
+            xyz = np.frombuffer(pts_bytes, dtype=np.float32).reshape(n_pts, 3)
+            assert np.all(np.isfinite(xyz))
+
+
+def test_cli_help_and_parser() -> None:
+    parser = build_parser()
+    for cmd in (
+        ["doctor", "--no-open", "--json"],
+        ["capture-all", "--out-dir", "tmp_out", "--precision", "1mm", "--warmup", "4"],
+        ["laser-ir-compare", "--out-dir", "tmp_ir"],
+        ["pointcloud", "--out", "a.ply", "--preview", "a.png", "--ascii", "--stride", "2"],
+        ["audio-doa", "--duration", "1.5", "--gain-db", "30", "--save-wav", "out.wav", "--json"],
+        ["face-liveness", "--frames", "2", "--out", "fl.png", "--json"],
+        ["body-3d", "--frames", "2", "--out", "b3.png", "--json"],
+        ["studio", "--host", "127.0.0.1", "--port", "9000"],
+    ):
+        ns = parser.parse_args(cmd)
+        assert ns.command == cmd[0]
+
+    with pytest.raises(SystemExit) as exc_info:
+        main(["--help"])
+    assert exc_info.value.code == 0
+
+
+def test_cli_doctor_no_open_json(
+    capsys: pytest.CaptureFixture[str],
+    fake_audio_module: dict[str, Any],
+) -> None:
+    rc = main(["doctor", "--no-open", "--json"])
+    assert rc == 0
+    captured = capsys.readouterr()
+    data = json.loads(captured.out)
+    assert "os" in data
+    assert "python" in data
+    assert data["telemetry"] is None
+    assert data["audio_device"] == "hw:99,0"
+
+
+def test_cli_ascii_doa_format() -> None:
+    doa = SoundDOA(
+        azimuth_deg=30.0,
+        tdoa_us=80.0,
+        confidence=0.92,
+        rms_left_dbfs=-24.0,
+        rms_right_dbfs=-18.0,
+        peak_dbfs=-6.0,
+        dominant_freq_hz=1000.0,
+    )
+    rendered = _render_ascii_doa(doa)
+    assert "+30.0 deg" in rendered
+    assert "^" in rendered
+    assert "dBFS" in rendered

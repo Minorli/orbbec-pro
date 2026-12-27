@@ -1,0 +1,18 @@
+# Orbbec Astra Pro (and all 2bc5:* Orbbec USB devices) udev rules
+# Covers 2bc5:0401..06ff and any future 2bc5:* devices.
+#
+# - Grants non-root read/write access (MODE="0666" + group + uaccess) so headless
+#   and SSH sessions work without an active logind seat.
+# - Disables USB autosuspend (power/control="on") for 2bc5:* devices.
+# - Creates stable V4L2 symlinks /dev/orbbec-rgb-0, /dev/orbbec-rgb-1, ...
+
+# 1. USB device nodes (/dev/bus/usb/BBB/DDD) for libusb depth / IR / laser engine
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="2bc5", MODE="0666", GROUP="plugdev", TAG+="uaccess"
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="2bc5", TEST=="power/control", ATTR{power/control}="on"
+
+# 2. V4L2 RGB camera nodes (/dev/video*)
+SUBSYSTEM=="video4linux", ATTRS{idVendor}=="2bc5", MODE="0666", GROUP="video", TAG+="uaccess", SYMLINK+="orbbec-rgb-$attr{index}"
+
+# 3. ALSA sound nodes (/dev/snd/*) for Astra Pro 2-ch 16kHz microphone array
+SUBSYSTEM=="sound", ATTRS{idVendor}=="2bc5", MODE="0666", GROUP="audio", TAG+="uaccess"
+SUBSYSTEM=="sound", KERNEL=="pcmC*D*c|controlC*", ATTRS{idVendor}=="2bc5", MODE="0666", GROUP="audio", TAG+="uaccess"

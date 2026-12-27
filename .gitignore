@@ -1,0 +1,29 @@
+# Local caches, SDK binary archives & virtual environments
+.cache/
+.venv/
+venv/
+Log/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# C/C++ build artifacts
+build/
+cmake-build-*/
+*.o
+*.so
+*.dylib
+*.a
+
+# Runtime raw sensor captures (keep curated docs/assets/ explicitly)
+output/
+captures/
+*.raw
+*.oni
+*.bag
+
+# OS / Editor metadata
+.DS_Store
+.idea/
+.vscode/

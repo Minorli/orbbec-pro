@@ -1,0 +1,22 @@
+{
+  "active_laser_on": {
+    "mean_intensity": 145.35,
+    "std_intensity": 139.594,
+    "min_intensity": 19.0,
+    "max_intensity": 1022.0,
+    "p95_intensity": 425.0,
+    "speckle_contrast": 0.9604,
+    "laplacian_energy": 223214.122
+  },
+  "passive_laser_off": {
+    "mean_intensity": 31.097,
+    "std_intensity": 2.398,
+    "min_intensity": 5.0,
+    "max_intensity": 72.0,
+    "p95_intensity": 35.0,
+    "speckle_contrast": 0.07711,
+    "laplacian_energy": 48.147
+  },
+  "speckle_contrast_ratio": 12.455,
+  "laplacian_energy_ratio": 4636.096
+}
