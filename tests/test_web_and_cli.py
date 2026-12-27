@@ -363,9 +363,20 @@ def test_studio_index_and_telemetry() -> None:
             "laser", "ldp", "precision", "irstream", "irres", "irmode",
             "irgain", "irexp", "micgain",
             "ircompare", "liveness", "body3d", "telemetry",
+            "tab_studio", "tab_embodied", "tab_optics", "tab_limits",
+            "emb_grasp", "emb_nav", "emb_vla",
+            "opt_mesh", "opt_vibro", "opt_material",
+            "lim_tri", "lim_usb", "lim_sigma",
         ):
             assert f'data-tip="{tip_key}"' in r_home.text, f"Missing data-tip={tip_key}"
+        assert 'id="workbench-tabs"' in r_home.text
+        assert 'id="panel-studio"' in r_home.text
+        assert 'id="panel-embodied"' in r_home.text
+        assert 'id="panel-optics"' in r_home.text
+        assert 'id="panel-limits"' in r_home.text
         assert 'id="sel-ir-res"' in r_home.text
+        assert '<option value="640x480" selected>640×480 VGA · 30 FPS Lockstep</option>' in r_home.text
+        assert '1280×1024 SXGA 1.3MP (7.4 FPS Ultra-HD)' in r_home.text
         assert 'id="sel-ir-mode"' in r_home.text
         assert 'id="ir-res-badge"' in r_home.text
         assert "1280x1024" in r_home.text
@@ -536,6 +547,13 @@ def test_cli_help_and_parser() -> None:
         ["face-liveness", "--frames", "2", "--out", "fl.png", "--json"],
         ["body-3d", "--frames", "2", "--out", "b3.png", "--json"],
         ["studio", "--host", "127.0.0.1", "--port", "9000"],
+        ["benchmark-limits", "--cached", "--json"],
+        ["benchmark-limits", "--run-live", "--frames", "20"],
+        ["grasp-6dof", "--max-gripper-mm", "85.0", "--out", "g.png", "--json"],
+        ["nav-bev", "--with-audio", "--out", "nav.png", "--vla-json", "vla.json"],
+        ["reconstruct-mesh", "--frames", "12", "--stride", "2", "--out-obj", "m.obj", "--out-normals", "n.png"],
+        ["vibrometer", "--frames", "60", "--out", "v.png", "--json"],
+        ["spectral-material", "--out", "s.png", "--json"],
     ):
         ns = parser.parse_args(cmd)
         assert ns.command == cmd[0]
@@ -543,6 +561,136 @@ def test_cli_help_and_parser() -> None:
     with pytest.raises(SystemExit) as exc_info:
         main(["--help"])
     assert exc_info.value.code == 0
+
+
+def test_studio_embodied_robotics_endpoints(fake_audio_module: dict[str, Any]) -> None:
+    class TabletopFakeCamera(FakeAstraProCamera):
+        def read_synced(self, timeout_ms: int = 1500) -> SyncedFrameBundle:
+            self.frame_idx += 1
+            h, w = 240, 320
+            depth_mm = np.full((h, w), 1100.0, dtype=np.float32)
+            # Place a realistic 3D mound/box resting on the 1100mm plane (height 20..95 mm)
+            yy, xx = np.mgrid[0:h, 0:w]
+            dx = (xx - 160.0) / 9.0
+            dy = (yy - 120.0) / 18.0
+            dist2 = dx * dx + dy * dy
+            obj_mask = dist2 <= 1.0
+            depth_mm[obj_mask] = 1100.0 - (20.0 + 75.0 * np.sqrt(np.maximum(0.0, 1.0 - dist2[obj_mask]))).astype(np.float32)
+            raw = np.round(depth_mm * 10.0).astype(np.uint16)
+            d_intr = DEFAULT_DEPTH_INTRINSICS_640X480.scaled(w, h)
+            r_intr = DEFAULT_RGB_INTRINSICS_640X480.scaled(w, h)
+            depth = DepthFrame(
+                raw=raw,
+                depth_mm=depth_mm,
+                precision=DepthPrecision.UM_100,
+                timestamp_ns=2_000_000_000 + self.frame_idx * 33_333_333,
+                device_timestamp_us=2_000_000 + self.frame_idx * 33_333,
+                frame_index=self.frame_idx,
+                intrinsics=d_intr,
+            )
+            rgb_bgr = np.full((h, w, 3), 120, dtype=np.uint8)
+            rgb = RGBFrame(
+                bgr=rgb_bgr,
+                timestamp_ns=depth.timestamp_ns,
+                frame_index=self.frame_idx,
+                intrinsics=r_intr,
+            )
+            return SyncedFrameBundle(depth=depth, rgb=rgb, ir=None, rgb_depth_skew_ms=1.0)
+
+    cam = TabletopFakeCamera()
+    app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
+    with TestClient(app) as client:
+        r_grasp = client.post("/api/embodied/grasp", json={"max_gripper_mm": 120.0})
+        assert r_grasp.status_code == 200
+        g = r_grasp.json()
+        assert len(base64.b64decode(g["annotated_jpg_b64"])) > 500
+        assert g["plane"] is not None
+        assert len(g["objects"]) >= 1
+        assert g["best_grasp_id"] is not None
+
+        r_nav = client.post(
+            "/api/embodied/nav",
+            json={"with_audio_doa": True, "robot_width_mm": 420.0},
+        )
+        assert r_nav.status_code == 200
+        n = r_nav.json()
+        assert len(base64.b64decode(n["bev_jpg_b64"])) > 500
+        assert n["safety_status"] in ("CLEAR", "CAUTION", "EMERGENCY_STOP")
+        assert isinstance(n["best_heading_deg"], float)
+        assert n["audio_target"] is not None
+        assert n["vla_scene_graph"]["coordinate_frame"] == "camera_metric_mm_X_right_Y_down_Z_forward"
+        assert "navigation_corridor" in n["vla_scene_graph"]
+
+
+def test_studio_advanced_optics_endpoints() -> None:
+    cam = FakeAstraProCamera()
+    app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
+    with TestClient(app) as client:
+        r_mesh = client.post("/api/optics/reconstruct-mesh", json={"frames": 6, "mesh_stride": 2})
+        assert r_mesh.status_code == 200
+        m = r_mesh.json()
+        assert m["frames_integrated"] == 6
+        assert m["vertex_count"] > 100
+        assert m["triangle_count"] > 100
+        assert m["median_sigma_mm"] >= 0.0
+        assert len(base64.b64decode(m["preview_jpg_b64"])) > 500
+
+        r_obj = client.get("/api/optics/latest-mesh.obj")
+        assert r_obj.status_code == 200
+        assert "model/obj" in r_obj.headers.get("content-type", "")
+        assert "\nv " in r_obj.text
+        assert "\nf " in r_obj.text
+
+        r_vib = client.post("/api/optics/vibrometer", json={"frames": 30})
+        assert r_vib.status_code == 200
+        v = r_vib.json()
+        assert v["frame_count"] == 30
+        assert v["motion_regime"] in ("RESPIRATION_BAND", "MECHANICAL_VIBRATION", "STATIC_NOISE_FLOOR")
+        assert len(base64.b64decode(v["hud_jpg_b64"])) > 500
+
+        # Also test material scanner when IR stream is off (triggers read_ir_frame fallback)
+        cam.set_ir_enabled(False)
+        r_mat = client.post("/api/optics/material")
+        assert r_mat.status_code == 200
+        mat = r_mat.json()
+        assert isinstance(mat["glass_hazard_detected"], bool)
+        assert "STANDARD_DIFFUSE_MATTE" in mat["class_ratios"]
+        assert "SPECULAR_OR_GLASS_HAZARD" in mat["class_percentages"]
+        assert len(base64.b64decode(mat["hud_jpg_b64"])) > 500
+
+
+def test_studio_hardware_limits_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    cam = FakeAstraProCamera()
+    app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
+    with TestClient(app) as client:
+        r = client.get("/api/hardware-limits")
+        assert r.status_code == 200
+        data = r.json()
+        assert "silicon_registers" in data
+        assert "usb_bus_matrix" in data
+        assert "depth_precision_curve" in data
+        assert "embodied_ai_verdict" in data
+
+        import orbbec_pro.benchmark_limits as bl_mod
+
+        monkeypatch.setattr(bl_mod, "load_cached_limits_report", lambda path=None: None)
+        r_missing = client.get("/api/hardware-limits")
+        assert r_missing.status_code == 404
+
+
+def test_cli_benchmark_limits_cached(capsys: pytest.CaptureFixture[str]) -> None:
+    rc_txt = main(["benchmark-limits", "--cached"])
+    assert rc_txt == 0
+    out_txt = capsys.readouterr().out
+    assert "Silicon Limits Dossier" in out_txt
+    assert "USB 2.0" in out_txt
+
+    rc_json = main(["benchmark-limits", "--cached", "--json"])
+    assert rc_json == 0
+    parsed = json.loads(capsys.readouterr().out)
+    assert parsed["schema_version"] == "1.0.0"
+    assert "silicon_registers" in parsed
+    assert "usb_bus_matrix" in parsed
 
 
 def test_cli_doctor_no_open_json(

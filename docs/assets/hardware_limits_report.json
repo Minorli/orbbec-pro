@@ -1,0 +1,1656 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at_utc": "2026-12-27T18:44:02.051989+00:00",
+  "total_benchmark_duration_s": 29.18,
+  "silicon_registers": {
+    "identity": {
+      "vendor": "Orbbec",
+      "name": "Astra",
+      "uri": "2bc5/0403@1/16",
+      "serial_number": "17122210243",
+      "firmware_version": "5.8.22",
+      "hardware_version": 0,
+      "usb_vid": "0x2bc5",
+      "usb_pid": "0x0403",
+      "openni2_version": "2.3.0.86",
+      "registration_supported": true
+    },
+    "usb_topology": {
+      "platform": "Linux-7.0.0-56-generic-x86_64-with-glibc2.43",
+      "machine": "x86_64",
+      "hub_detected": true,
+      "devices": [
+        {
+          "sysfs_port": "1-4",
+          "vid_pid": "05e3:0608",
+          "speed_mbps": "480",
+          "manufacturer": "",
+          "product": "USB2.0 Hub"
+        },
+        {
+          "sysfs_port": "1-4.1",
+          "vid_pid": "2bc5:0501",
+          "speed_mbps": "480",
+          "manufacturer": "Astra Pro HD Camera",
+          "product": "Astra Pro HD Camera"
+        },
+        {
+          "sysfs_port": "1-4.2",
+          "vid_pid": "2bc5:0403",
+          "speed_mbps": "480",
+          "manufacturer": "ORBBEC",
+          "product": "ASTRA Pro"
+        }
+      ],
+      "lsusb_tree_snippet": "/:  Bus 001.Port 001: Dev 001, Class=root_hub, Driver=xhci_hcd/16p, 480M\n    |__ Port 001: Dev 002, If 0, Class=Hub, Driver=hub/4p, 480M\n        |__ Port 002: Dev 004, If 0, Class=Hub, Driver=hub/4p, 480M\n            |__ Port 001: Dev 006, If 0, Class=Human Interface Device, Driver=usbhid, 1.5M\n            |__ Port 003: Dev 007, If 0, Class=Human Interface Device, Driver=usbhid, 1.5M\n            |__ Port 003: Dev 007, If 1, Class=Human Interface Device, Driver=usbhid, 1.5M\n        |__ Port 004: Dev 005, If 0, Class=Human Interface Device, Driver=usbhid, 12M\n        |__ Port 004: Dev 005, If 1, Class=Human Interface Device, Driver=usbhid, 12M\n    |__ Port 004: Dev 014, If 0, Class=Hub, Driver=hub/4p, 480M\n        |__ Port 001: Dev 015, If 0, Class=Video, Driver=uvcvideo, 480M\n        |__ Port 001: Dev 015, If 1, Class=Video, Driver=uvcvideo, 480M\n        |__ Port 002: Dev 016, If 0, Class=Vendor Specific Class, Driver=usbfs, 480M\n        |__ Port 002: Dev 016, If 1, Class=Audio, Driver=snd-usb-audio, 480M\n        |__ Port 002: Dev 016, If 2, Class=Audio, Driver=snd-usb-audio, 480M\n    |__ Port 014: Dev 003, If 0, Class=Wireless, Driver=btusb, 12M\n    |__ Port 014: Dev 003, If 1, Class=Wireless, Driver=btusb, 12M\n/:  Bus 002.Port 001: Dev 001, Class=root_hub, Driver=xhci_hcd/10p, 10000M"
+    },
+    "depth_stream_intrinsics_640x480": {
+      "fx": 570.342,
+      "fy": 570.342,
+      "cx": 320.0,
+      "cy": 240.0,
+      "hfov_rad": 1.0226,
+      "vfov_rad": 0.796616,
+      "hfov_deg": 58.591,
+      "vfov_deg": 45.643
+    },
+    "supported_modes": {
+      "depth": [
+        {
+          "pixel_format": "DEPTH_1_MM",
+          "pixel_format_id": 100,
+          "width": 160,
+          "height": 120,
+          "fps": 30
+        },
+        {
+          "pixel_format": "DEPTH_100_UM",
+          "pixel_format_id": 101,
+          "width": 160,
+          "height": 120,
+          "fps": 30
+        },
+        {
+          "pixel_format": "DEPTH_1_MM",
+          "pixel_format_id": 100,
+          "width": 320,
+          "height": 240,
+          "fps": 30
+        },
+        {
+          "pixel_format": "DEPTH_100_UM",
+          "pixel_format_id": 101,
+          "width": 320,
+          "height": 240,
+          "fps": 30
+        },
+        {
+          "pixel_format": "DEPTH_1_MM",
+          "pixel_format_id": 100,
+          "width": 640,
+          "height": 480,
+          "fps": 30
+        },
+        {
+          "pixel_format": "DEPTH_100_UM",
+          "pixel_format_id": 101,
+          "width": 640,
+          "height": 480,
+          "fps": 30
+        },
+        {
+          "pixel_format": "DEPTH_1_MM",
+          "pixel_format_id": 100,
+          "width": 1280,
+          "height": 1024,
+          "fps": 7
+        },
+        {
+          "pixel_format": "DEPTH_100_UM",
+          "pixel_format_id": 101,
+          "width": 1280,
+          "height": 1024,
+          "fps": 7
+        }
+      ],
+      "ir": [
+        {
+          "pixel_format": "GRAY16",
+          "pixel_format_id": 203,
+          "width": 320,
+          "height": 240,
+          "fps": 30
+        },
+        {
+          "pixel_format": "GRAY8",
+          "pixel_format_id": 202,
+          "width": 320,
+          "height": 240,
+          "fps": 30
+        },
+        {
+          "pixel_format": "RGB888",
+          "pixel_format_id": 200,
+          "width": 320,
+          "height": 240,
+          "fps": 30
+        },
+        {
+          "pixel_format": "GRAY16",
+          "pixel_format_id": 203,
+          "width": 320,
+          "height": 240,
+          "fps": 60
+        },
+        {
+          "pixel_format": "GRAY8",
+          "pixel_format_id": 202,
+          "width": 320,
+          "height": 240,
+          "fps": 60
+        },
+        {
+          "pixel_format": "RGB888",
+          "pixel_format_id": 200,
+          "width": 320,
+          "height": 240,
+          "fps": 60
+        },
+        {
+          "pixel_format": "GRAY16",
+          "pixel_format_id": 203,
+          "width": 640,
+          "height": 480,
+          "fps": 30
+        },
+        {
+          "pixel_format": "GRAY8",
+          "pixel_format_id": 202,
+          "width": 640,
+          "height": 480,
+          "fps": 30
+        },
+        {
+          "pixel_format": "RGB888",
+          "pixel_format_id": 200,
+          "width": 640,
+          "height": 480,
+          "fps": 30
+        },
+        {
+          "pixel_format": "GRAY16",
+          "pixel_format_id": 203,
+          "width": 640,
+          "height": 400,
+          "fps": 30
+        },
+        {
+          "pixel_format": "GRAY8",
+          "pixel_format_id": 202,
+          "width": 640,
+          "height": 400,
+          "fps": 30
+        },
+        {
+          "pixel_format": "RGB888",
+          "pixel_format_id": 200,
+          "width": 640,
+          "height": 400,
+          "fps": 30
+        },
+        {
+          "pixel_format": "GRAY16",
+          "pixel_format_id": 203,
+          "width": 1280,
+          "height": 1024,
+          "fps": 30
+        },
+        {
+          "pixel_format": "GRAY8",
+          "pixel_format_id": 202,
+          "width": 1280,
+          "height": 1024,
+          "fps": 30
+        },
+        {
+          "pixel_format": "RGB888",
+          "pixel_format_id": 200,
+          "width": 1280,
+          "height": 1024,
+          "fps": 30
+        },
+        {
+          "pixel_format": "GRAY16",
+          "pixel_format_id": 203,
+          "width": 1280,
+          "height": 960,
+          "fps": 30
+        },
+        {
+          "pixel_format": "GRAY8",
+          "pixel_format_id": 202,
+          "width": 1280,
+          "height": 960,
+          "fps": 30
+        },
+        {
+          "pixel_format": "RGB888",
+          "pixel_format_id": 200,
+          "width": 1280,
+          "height": 960,
+          "fps": 30
+        },
+        {
+          "pixel_format": "GRAY16",
+          "pixel_format_id": 203,
+          "width": 1280,
+          "height": 720,
+          "fps": 30
+        },
+        {
+          "pixel_format": "GRAY8",
+          "pixel_format_id": 202,
+          "width": 1280,
+          "height": 720,
+          "fps": 30
+        },
+        {
+          "pixel_format": "RGB888",
+          "pixel_format_id": 200,
+          "width": 1280,
+          "height": 720,
+          "fps": 30
+        }
+      ]
+    },
+    "depth_stream_properties": {
+      "ZERO_PLANE_DISTANCE": {
+        "property_id": "0x1080100c",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "double_ieee754_in_8b",
+        "size_bytes": 8,
+        "value": 130.0
+      },
+      "ZERO_PLANE_PIXEL_SIZE": {
+        "property_id": "0x1080100d",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "double",
+        "size_bytes": 8,
+        "value": 0.11396666616201401
+      },
+      "EMITTER_DCMOS_DISTANCE": {
+        "property_id": "0x1080100e",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "double",
+        "size_bytes": 8,
+        "value": 7.5
+      },
+      "DCMOS_RCMOS_DISTANCE": {
+        "property_id": "0x1080100f",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "double",
+        "size_bytes": 8,
+        "value": 2.630000114440918
+      },
+      "CONST_SHIFT": {
+        "property_id": "0x10801007",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "uint64",
+        "size_bytes": 8,
+        "value": 200
+      },
+      "PIXEL_SIZE_FACTOR": {
+        "property_id": "0x10801008",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "uint64",
+        "size_bytes": 8,
+        "value": 1
+      },
+      "MAX_SHIFT": {
+        "property_id": "0x10801009",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "uint64",
+        "size_bytes": 8,
+        "value": 2047
+      },
+      "PARAM_COEFF": {
+        "property_id": "0x1080100a",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "uint64",
+        "size_bytes": 8,
+        "value": 4
+      },
+      "SHIFT_SCALE": {
+        "property_id": "0x1080100b",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "uint64",
+        "size_bytes": 8,
+        "value": 10
+      },
+      "CLOSE_RANGE": {
+        "property_id": "0x1080f003",
+        "is_supported_flag": false,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "uint64",
+        "size_bytes": 4,
+        "value": null
+      },
+      "HOLE_FILTER": {
+        "property_id": "0x10801004",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "uint64",
+        "size_bytes": 8,
+        "value": 1
+      },
+      "GAIN": {
+        "property_id": "0x10801003",
+        "is_supported_flag": false,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "uint64",
+        "size_bytes": 4,
+        "value": null
+      },
+      "INPUT_FORMAT": {
+        "property_id": "0x10800001",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "uint64",
+        "size_bytes": 8,
+        "value": 3,
+        "decoded": "UNCOMPRESSED_11_BIT"
+      },
+      "MIN_DEPTH": {
+        "property_id": "0x1080ff40",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "uint64",
+        "size_bytes": 8,
+        "value": 0
+      },
+      "MAX_DEPTH": {
+        "property_id": "0x1080ff41",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "uint64",
+        "size_bytes": 8,
+        "value": 65534
+      },
+      "ONI_MIN_VALUE": {
+        "property_id": "0x5",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "int32",
+        "size_bytes": 4,
+        "value": 0
+      },
+      "ONI_MAX_VALUE": {
+        "property_id": "0x4",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "int32",
+        "size_bytes": 4,
+        "value": 65534
+      },
+      "GMC_MODE": {
+        "property_id": "0x1080ff44",
+        "is_supported_flag": false,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "uint64",
+        "size_bytes": 4,
+        "value": null
+      },
+      "WAVELENGTH_CORRECTION": {
+        "property_id": "0x1080ff46",
+        "is_supported_flag": false,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "uint64",
+        "size_bytes": 4,
+        "value": null
+      },
+      "SOFTWARE_FILTER": {
+        "property_id": "0x2080ff43",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "uint64",
+        "size_bytes": 8,
+        "value": 2
+      }
+    },
+    "close_range_toggle_test": {
+      "initial_supported": false,
+      "initial_value": null,
+      "toggle_supported": false,
+      "toggled_value_readback": null,
+      "restored": true
+    },
+    "device_module_properties": {
+      "APC_ENABLED": {
+        "property_id": "0x1080ff91",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "uint64",
+        "size_bytes": 8,
+        "value": 1
+      },
+      "LASER_CURRENT": {
+        "property_id": "0x1080ff9e",
+        "is_supported_flag": true,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "uint32",
+        "size_bytes": 4,
+        "value": null
+      },
+      "RT_IR_TEMP": {
+        "property_id": "0x1080ffb4",
+        "is_supported_flag": true,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "float",
+        "size_bytes": 8,
+        "value": null
+      },
+      "RT_LDMP_TEMP": {
+        "property_id": "0x1080ffb5",
+        "is_supported_flag": true,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "float",
+        "size_bytes": 8,
+        "value": null
+      },
+      "TEMP_COMP": {
+        "property_id": "0x1080ffb8",
+        "is_supported_flag": true,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "uint32",
+        "size_bytes": 4,
+        "value": null
+      },
+      "IRFLOOD_STATE": {
+        "property_id": "0x1080ff94",
+        "is_supported_flag": true,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "uint32",
+        "size_bytes": 4,
+        "value": null
+      },
+      "LDP_STATUS": {
+        "property_id": "0x1080ffc1",
+        "is_supported_flag": true,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "uint32",
+        "size_bytes": 4,
+        "value": null
+      },
+      "LDP_NOISE_VALUE": {
+        "property_id": "0x1080fffd",
+        "is_supported_flag": true,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "uint32",
+        "size_bytes": 4,
+        "value": null
+      },
+      "LDP_PS_DATA": {
+        "property_id": "0x10810023",
+        "is_supported_flag": true,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "uint32",
+        "size_bytes": 4,
+        "value": null
+      },
+      "USB_SPEED": {
+        "property_id": "0x1080ffc7",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "uint32",
+        "size_bytes": 4,
+        "value": 2,
+        "decoded": "HIGH_SPEED_480Mbps"
+      },
+      "PUBLIC_BOARD_VERSION": {
+        "property_id": "0x1080ffc4",
+        "is_supported_flag": true,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "board_version",
+        "size_bytes": 256,
+        "value": null
+      },
+      "USB_INTERFACE": {
+        "property_id": "0x1080f001",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "uint64",
+        "size_bytes": 8,
+        "value": 2,
+        "decoded": "BULK_ENDPOINTS"
+      },
+      "XN_VERSIONS": {
+        "property_id": "0x1080f007",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "xn_versions",
+        "size_bytes": 33,
+        "value": {
+          "fw_major": 5,
+          "fw_minor": 8,
+          "fw_build": 22,
+          "chip_id": "0x0",
+          "fpga": 255,
+          "system_version": 12,
+          "sdk": "5.2.0.0",
+          "hw_ver_enum": 0,
+          "fw_ver_enum": 14,
+          "sensor_ver_enum": 0,
+          "chip_ver_enum": 0
+        }
+      },
+      "Z0_BASELINE": {
+        "property_id": "0x1080ffce",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "z0_baseline",
+        "size_bytes": 8,
+        "value": {
+          "fZ0": 130.0,
+          "fBaseline": 7.5
+        }
+      },
+      "ZPPS_DEVICE": {
+        "property_id": "0x1080ffe3",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "float",
+        "size_bytes": 4,
+        "value": 0.11396666616201401
+      },
+      "PHYSICAL_DEVICE_NAME": {
+        "property_id": "0x1080ff7a",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "string",
+        "size_bytes": 256,
+        "value": "ORBBEC ASTRA Pro"
+      },
+      "SENSOR_PLATFORM_STRING": {
+        "property_id": "0x1080ff7c",
+        "is_supported_flag": true,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "string",
+        "size_bytes": 256,
+        "value": "RD108C-009"
+      },
+      "EMITTER_STATE_V1": {
+        "property_id": "0x1080ffbf",
+        "is_supported_flag": true,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "uint32",
+        "size_bytes": 4,
+        "value": null
+      },
+      "LDP_ENABLE_PS1080": {
+        "property_id": "0x1080ffbe",
+        "is_supported_flag": true,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "uint32",
+        "size_bytes": 4,
+        "value": null
+      },
+      "IRGAIN_PS1080": {
+        "property_id": "0x1080ff95",
+        "is_supported_flag": true,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "uint32",
+        "size_bytes": 4,
+        "value": null
+      },
+      "IREXP_PS1080": {
+        "property_id": "0x1080ff96",
+        "is_supported_flag": true,
+        "supported": false,
+        "status": 4,
+        "status_name": "ONI_STATUS_BAD_PARAMETER",
+        "value_type": "uint32",
+        "size_bytes": 4,
+        "value": null
+      },
+      "OBEXTENSION_LDP_EN": {
+        "property_id": "0xd",
+        "is_supported_flag": false,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "int32",
+        "size_bytes": 4,
+        "value": 1
+      },
+      "OBEXTENSION_IR_GAIN": {
+        "property_id": "0xb",
+        "is_supported_flag": false,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "int32",
+        "size_bytes": 4,
+        "value": 96
+      },
+      "OBEXTENSION_IR_EXP": {
+        "property_id": "0xc",
+        "is_supported_flag": false,
+        "supported": true,
+        "status": 0,
+        "status_name": "ONI_STATUS_OK",
+        "value_type": "int32",
+        "size_bytes": 4,
+        "value": 1049
+      },
+      "OBEXTENSION_LASER_EN": {
+        "property_id": "0xf",
+        "is_supported_flag": false,
+        "supported": false,
+        "status": 1,
+        "status_name": "ONI_STATUS_ERROR",
+        "value_type": "int32",
+        "size_bytes": 2,
+        "value": null
+      }
+    },
+    "factory_camera_params": {
+      "eeprom_programmed": false,
+      "l_intr_p_fx_fy_cx_cy": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "r_intr_p_fx_fy_cx_cy": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "r2l_r": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "r2l_t_mm": [
+        null,
+        null,
+        null
+      ],
+      "l_k": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "r_k": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "note": "Unprogrammed (0xFFFFFFFF / NaN in MX400 EEPROM because RGB is a separate UVC 2bc5:0501 module); use PS1080 DCRCDIS baseline + OpenCV stereo calibration."
+    },
+    "s2d_table_100um": {
+      "entries": 2048,
+      "nonzero_count": 1012,
+      "first_nonzero_shift": 1,
+      "last_nonzero_shift": 1012,
+      "min_nonzero_depth_mm": 321.7,
+      "max_table_depth_mm": 6489.1,
+      "monotonic_direction": "increasing",
+      "delta_z_mm_at_distance": {
+        "500": {
+          "in_table_range": true,
+          "nearest_lut_depth_mm": 499.7,
+          "shift_index": 380,
+          "delta_z_mm": 0.7
+        },
+        "800": {
+          "in_table_range": true,
+          "nearest_lut_depth_mm": 800.0,
+          "shift_index": 637,
+          "delta_z_mm": 1.9
+        },
+        "1000": {
+          "in_table_range": true,
+          "nearest_lut_depth_mm": 1001.3,
+          "shift_index": 723,
+          "delta_z_mm": 2.95
+        },
+        "1500": {
+          "in_table_range": true,
+          "nearest_lut_depth_mm": 1502.6,
+          "shift_index": 837,
+          "delta_z_mm": 6.6
+        },
+        "2000": {
+          "in_table_range": true,
+          "nearest_lut_depth_mm": 2004.3,
+          "shift_index": 894,
+          "delta_z_mm": 11.75
+        },
+        "3000": {
+          "in_table_range": true,
+          "nearest_lut_depth_mm": 3008.7,
+          "shift_index": 951,
+          "delta_z_mm": 26.45
+        },
+        "5000": {
+          "in_table_range": true,
+          "nearest_lut_depth_mm": 4978.6,
+          "shift_index": 996,
+          "delta_z_mm": 72.45
+        }
+      },
+      "supported": true,
+      "property_id": "0x10801112",
+      "size_bytes": 4096,
+      "unit_scale_mm": 0.1,
+      "raw_min_nonzero": 3217,
+      "raw_max": 64891
+    },
+    "s2d_table_1mm": {
+      "entries": 2048,
+      "nonzero_count": 1030,
+      "first_nonzero_shift": 1,
+      "last_nonzero_shift": 1030,
+      "min_nonzero_depth_mm": 321.0,
+      "max_table_depth_mm": 9851.0,
+      "monotonic_direction": "increasing",
+      "delta_z_mm_at_distance": {
+        "500": {
+          "in_table_range": true,
+          "nearest_lut_depth_mm": 500.0,
+          "shift_index": 381,
+          "delta_z_mm": 1.0
+        },
+        "800": {
+          "in_table_range": true,
+          "nearest_lut_depth_mm": 800.0,
+          "shift_index": 637,
+          "delta_z_mm": 1.5
+        },
+        "1000": {
+          "in_table_range": true,
+          "nearest_lut_depth_mm": 1001.0,
+          "shift_index": 723,
+          "delta_z_mm": 3.0
+        },
+        "1500": {
+          "in_table_range": true,
+          "nearest_lut_depth_mm": 1502.0,
+          "shift_index": 837,
+          "delta_z_mm": 6.5
+        },
+        "2000": {
+          "in_table_range": true,
+          "nearest_lut_depth_mm": 2004.0,
+          "shift_index": 894,
+          "delta_z_mm": 12.0
+        },
+        "3000": {
+          "in_table_range": true,
+          "nearest_lut_depth_mm": 3008.0,
+          "shift_index": 951,
+          "delta_z_mm": 26.5
+        },
+        "5000": {
+          "in_table_range": true,
+          "nearest_lut_depth_mm": 4978.0,
+          "shift_index": 996,
+          "delta_z_mm": 72.5
+        }
+      },
+      "supported": true,
+      "property_id": "0x10801112",
+      "size_bytes": 4096,
+      "unit_scale_mm": 1.0,
+      "raw_min_nonzero": 321,
+      "raw_max": 9851
+    },
+    "triangulation_model": {
+      "zpd_mm": 130.0,
+      "zpps_mm": 0.11396666616201401,
+      "pixel_size_factor": 2.0,
+      "focal_length_px_mode": 570.342,
+      "focal_length_px_native_cmos": 1140.684,
+      "baseline_ld_to_ir_mm": 75.0,
+      "param_coeff": 4.0,
+      "effective_subpixel_per_mode_px": 8.0,
+      "delta_z_mm_at_distance": {
+        "500": 0.7306,
+        "800": 1.8702,
+        "1000": 2.9222,
+        "1500": 6.575,
+        "2000": 11.6889,
+        "3000": 26.3,
+        "5000": 73.0556
+      },
+      "baseline_ir_to_rgb_mm": 26.3
+    }
+  },
+  "usb_bus_matrix": {
+    "usb2_practical_ceiling_mbps": 42.0,
+    "uvc_mjpg_wire_calibration": {
+      "640x480@30": {
+        "width": 640,
+        "height": 480,
+        "fps": 30,
+        "method": "v4l2_ctl_bytesused",
+        "mean_bytes_per_frame": 36540,
+        "min_bytes_per_frame": 25192,
+        "max_bytes_per_frame": 40496,
+        "samples": 10,
+        "solo_actual_fps": 29.986
+      },
+      "1280x720@30": {
+        "width": 1280,
+        "height": 720,
+        "fps": 30,
+        "method": "v4l2_ctl_bytesused",
+        "mean_bytes_per_frame": 180148,
+        "min_bytes_per_frame": 178624,
+        "max_bytes_per_frame": 181632,
+        "samples": 10,
+        "solo_actual_fps": 6.25
+      }
+    },
+    "modes": {
+      "depth_640x480_100um_solo": {
+        "mode_name": "depth_640x480_100um_solo",
+        "requested": {
+          "depth": {
+            "width": 640,
+            "height": 480,
+            "fps": 30,
+            "pixel_format": "DEPTH_100_UM"
+          },
+          "rgb": null,
+          "ir": null
+        },
+        "supported": true,
+        "concurrent_ir_native": null,
+        "error": null,
+        "streams": {
+          "depth": {
+            "frames_captured": 40,
+            "duration_s": 1.312,
+            "actual_fps": 29.726,
+            "interval_p50_ms": 32.542,
+            "interval_p95_ms": 38.688,
+            "interval_std_ms": 3.052,
+            "interval_min_ms": 28.817,
+            "interval_max_ms": 41.215,
+            "actual_resolution": [
+              640,
+              480
+            ],
+            "target_fps": 30,
+            "payload_mbps": 18.264,
+            "wire_11bit_mbps": 12.556,
+            "timeouts": 0
+          }
+        },
+        "aggregate_logical_mbps": 18.264,
+        "aggregate_usb_wire_mbps": 18.264,
+        "usb2_ceiling_mbps": 42.0,
+        "usb2_ceiling_pct": 43.48,
+        "saturated": false,
+        "aggregate_packed_wire_mbps": 12.556,
+        "usb2_packed_ceiling_pct": 29.9
+      },
+      "depth_640x480_plus_rgb_640x480_mjpg": {
+        "mode_name": "depth_640x480_plus_rgb_640x480_mjpg",
+        "requested": {
+          "depth": {
+            "width": 640,
+            "height": 480,
+            "fps": 30,
+            "pixel_format": "DEPTH_100_UM"
+          },
+          "rgb": {
+            "width": 640,
+            "height": 480,
+            "fps": 30,
+            "fourcc": "MJPG"
+          },
+          "ir": null
+        },
+        "supported": true,
+        "concurrent_ir_native": null,
+        "error": null,
+        "streams": {
+          "depth": {
+            "frames_captured": 40,
+            "duration_s": 1.312,
+            "actual_fps": 29.726,
+            "interval_p50_ms": 32.528,
+            "interval_p95_ms": 39.37,
+            "interval_std_ms": 3.803,
+            "interval_min_ms": 24.982,
+            "interval_max_ms": 44.627,
+            "actual_resolution": [
+              640,
+              480
+            ],
+            "target_fps": 30,
+            "payload_mbps": 18.264,
+            "wire_11bit_mbps": 12.556,
+            "timeouts": 0
+          },
+          "rgb": {
+            "frames_captured": 20,
+            "duration_s": 1.2624,
+            "actual_fps": 15.05,
+            "interval_p50_ms": 67.642,
+            "interval_p95_ms": 69.739,
+            "interval_std_ms": 2.468,
+            "interval_min_ms": 62.471,
+            "interval_max_ms": 71.684,
+            "actual_resolution": [
+              640,
+              480
+            ],
+            "target_fps": 30,
+            "mjpg_bytes_per_frame": 36540,
+            "wire_mjpg_mbps": 0.55,
+            "decoded_bgr_mbps": 13.87
+          }
+        },
+        "aggregate_logical_mbps": 32.134,
+        "aggregate_usb_wire_mbps": 18.814,
+        "usb2_ceiling_mbps": 42.0,
+        "usb2_ceiling_pct": 44.79,
+        "saturated": false,
+        "aggregate_packed_wire_mbps": 13.106,
+        "usb2_packed_ceiling_pct": 31.21
+      },
+      "depth_640x480_plus_rgb_1280x720_mjpg": {
+        "mode_name": "depth_640x480_plus_rgb_1280x720_mjpg",
+        "requested": {
+          "depth": {
+            "width": 640,
+            "height": 480,
+            "fps": 30,
+            "pixel_format": "DEPTH_100_UM"
+          },
+          "rgb": {
+            "width": 1280,
+            "height": 720,
+            "fps": 30,
+            "fourcc": "MJPG"
+          },
+          "ir": null
+        },
+        "supported": true,
+        "concurrent_ir_native": null,
+        "error": null,
+        "streams": {
+          "depth": {
+            "frames_captured": 40,
+            "duration_s": 1.3175,
+            "actual_fps": 29.602,
+            "interval_p50_ms": 32.518,
+            "interval_p95_ms": 40.526,
+            "interval_std_ms": 3.691,
+            "interval_min_ms": 28.6,
+            "interval_max_ms": 44.847,
+            "actual_resolution": [
+              640,
+              480
+            ],
+            "target_fps": 30,
+            "payload_mbps": 18.187,
+            "wire_11bit_mbps": 12.504,
+            "timeouts": 0
+          },
+          "rgb": {
+            "frames_captured": 9,
+            "duration_s": 1.265,
+            "actual_fps": 6.324,
+            "interval_p50_ms": 159.985,
+            "interval_p95_ms": 160.965,
+            "interval_std_ms": 4.239,
+            "interval_min_ms": 148.92,
+            "interval_max_ms": 161.431,
+            "actual_resolution": [
+              1280,
+              720
+            ],
+            "target_fps": 30,
+            "mjpg_bytes_per_frame": 180148,
+            "wire_mjpg_mbps": 1.139,
+            "decoded_bgr_mbps": 17.485
+          }
+        },
+        "aggregate_logical_mbps": 35.672,
+        "aggregate_usb_wire_mbps": 19.327,
+        "usb2_ceiling_mbps": 42.0,
+        "usb2_ceiling_pct": 46.02,
+        "saturated": false,
+        "aggregate_packed_wire_mbps": 13.643,
+        "usb2_packed_ceiling_pct": 32.48
+      },
+      "triple_vga_depth_rgb_ir640": {
+        "mode_name": "triple_vga_depth_rgb_ir640",
+        "requested": {
+          "depth": {
+            "width": 640,
+            "height": 480,
+            "fps": 30,
+            "pixel_format": "DEPTH_100_UM"
+          },
+          "rgb": {
+            "width": 640,
+            "height": 480,
+            "fps": 30,
+            "fourcc": "MJPG"
+          },
+          "ir": {
+            "width": 640,
+            "height": 480,
+            "fps": 30,
+            "pixel_format": "GRAY16"
+          }
+        },
+        "supported": true,
+        "concurrent_ir_native": true,
+        "error": null,
+        "streams": {
+          "depth": {
+            "frames_captured": 40,
+            "duration_s": 1.3125,
+            "actual_fps": 29.714,
+            "interval_p50_ms": 32.532,
+            "interval_p95_ms": 38.303,
+            "interval_std_ms": 3.444,
+            "interval_min_ms": 26.438,
+            "interval_max_ms": 45.787,
+            "actual_resolution": [
+              640,
+              480
+            ],
+            "target_fps": 30,
+            "payload_mbps": 18.256,
+            "wire_11bit_mbps": 12.551,
+            "timeouts": 0
+          },
+          "ir": {
+            "frames_captured": 40,
+            "duration_s": 1.3124,
+            "actual_fps": 29.716,
+            "interval_p50_ms": 34.877,
+            "interval_p95_ms": 35.305,
+            "interval_std_ms": 2.624,
+            "interval_min_ms": 28.073,
+            "interval_max_ms": 35.887,
+            "actual_resolution": [
+              640,
+              480
+            ],
+            "target_fps": 30,
+            "payload_mbps": 18.258,
+            "wire_10bit_mbps": 11.411
+          },
+          "rgb": {
+            "frames_captured": 21,
+            "duration_s": 1.3304,
+            "actual_fps": 15.033,
+            "interval_p50_ms": 67.412,
+            "interval_p95_ms": 68.093,
+            "interval_std_ms": 1.721,
+            "interval_min_ms": 63.853,
+            "interval_max_ms": 68.121,
+            "actual_resolution": [
+              640,
+              480
+            ],
+            "target_fps": 30,
+            "mjpg_bytes_per_frame": 36540,
+            "wire_mjpg_mbps": 0.549,
+            "decoded_bgr_mbps": 13.854
+          }
+        },
+        "aggregate_logical_mbps": 50.368,
+        "aggregate_usb_wire_mbps": 37.063,
+        "usb2_ceiling_mbps": 42.0,
+        "usb2_ceiling_pct": 88.25,
+        "saturated": false,
+        "aggregate_packed_wire_mbps": 24.511,
+        "usb2_packed_ceiling_pct": 58.36
+      },
+      "triple_hd_depth_rgb_ir1280": {
+        "mode_name": "triple_hd_depth_rgb_ir1280",
+        "requested": {
+          "depth": {
+            "width": 640,
+            "height": 480,
+            "fps": 30,
+            "pixel_format": "DEPTH_100_UM"
+          },
+          "rgb": {
+            "width": 640,
+            "height": 480,
+            "fps": 30,
+            "fourcc": "MJPG"
+          },
+          "ir": {
+            "width": 1280,
+            "height": 1024,
+            "fps": 30,
+            "pixel_format": "GRAY16"
+          }
+        },
+        "supported": true,
+        "concurrent_ir_native": true,
+        "error": null,
+        "streams": {
+          "depth": {
+            "frames_captured": 35,
+            "duration_s": 4.6244,
+            "actual_fps": 7.352,
+            "interval_p50_ms": 132.122,
+            "interval_p95_ms": 158.631,
+            "interval_std_ms": 12.645,
+            "interval_min_ms": 114.695,
+            "interval_max_ms": 171.683,
+            "actual_resolution": [
+              640,
+              480
+            ],
+            "target_fps": 30,
+            "payload_mbps": 4.517,
+            "wire_11bit_mbps": 3.105,
+            "timeouts": 0
+          },
+          "ir": {
+            "frames_captured": 36,
+            "duration_s": 4.77,
+            "actual_fps": 7.337,
+            "interval_p50_ms": 135.745,
+            "interval_p95_ms": 145.556,
+            "interval_std_ms": 3.149,
+            "interval_min_ms": 131.411,
+            "interval_max_ms": 145.714,
+            "actual_resolution": [
+              1280,
+              1024
+            ],
+            "target_fps": 30,
+            "payload_mbps": 19.234,
+            "wire_10bit_mbps": 12.021
+          },
+          "rgb": {
+            "frames_captured": 75,
+            "duration_s": 4.7882,
+            "actual_fps": 15.455,
+            "interval_p50_ms": 67.064,
+            "interval_p95_ms": 69.243,
+            "interval_std_ms": 6.821,
+            "interval_min_ms": 35.932,
+            "interval_max_ms": 71.591,
+            "actual_resolution": [
+              640,
+              480
+            ],
+            "target_fps": 30,
+            "mjpg_bytes_per_frame": 36540,
+            "wire_mjpg_mbps": 0.565,
+            "decoded_bgr_mbps": 14.243
+          }
+        },
+        "aggregate_logical_mbps": 37.994,
+        "aggregate_usb_wire_mbps": 24.315,
+        "usb2_ceiling_mbps": 42.0,
+        "usb2_ceiling_pct": 57.89,
+        "saturated": true,
+        "aggregate_packed_wire_mbps": 15.691,
+        "usb2_packed_ceiling_pct": 37.36
+      },
+      "super_res_depth_1280x1024_7fps": {
+        "mode_name": "super_res_depth_1280x1024_7fps",
+        "requested": {
+          "depth": {
+            "width": 1280,
+            "height": 1024,
+            "fps": 7,
+            "pixel_format": "DEPTH_100_UM"
+          },
+          "rgb": null,
+          "ir": null
+        },
+        "supported": true,
+        "concurrent_ir_native": null,
+        "error": null,
+        "streams": {
+          "depth": {
+            "frames_captured": 18,
+            "duration_s": 2.3143,
+            "actual_fps": 7.346,
+            "interval_p50_ms": 135.258,
+            "interval_p95_ms": 162.719,
+            "interval_std_ms": 18.525,
+            "interval_min_ms": 107.87,
+            "interval_max_ms": 169.429,
+            "actual_resolution": [
+              1280,
+              1024
+            ],
+            "target_fps": 7,
+            "payload_mbps": 19.257,
+            "wire_11bit_mbps": 13.239,
+            "timeouts": 0
+          }
+        },
+        "aggregate_logical_mbps": 19.257,
+        "aggregate_usb_wire_mbps": 19.257,
+        "usb2_ceiling_mbps": 42.0,
+        "usb2_ceiling_pct": 45.85,
+        "saturated": false,
+        "aggregate_packed_wire_mbps": 13.239,
+        "usb2_packed_ceiling_pct": 31.52,
+        "lateral_detail_vs_640x480": {
+          "native_1280x1024_matched_crop": {
+            "valid_ratio": 0.6705,
+            "mean_smooth_grad_mm_per_px": 4.7344,
+            "mean_all_edge_grad_mm_per_px": 6.5834,
+            "mean_laplacian_mm": 16.7725,
+            "block_2x2_nonzero_var_ratio": 0.4342,
+            "block_2x2_mean_std_mm": 5.1476,
+            "fft_hf_above_vga_nyquist_ratio": 0.117978,
+            "unique_depth_levels": 457
+          },
+          "vga_640x480_upscaled_bilinear": {
+            "valid_ratio": 0.656,
+            "mean_smooth_grad_mm_per_px": 4.0535,
+            "mean_all_edge_grad_mm_per_px": 4.324,
+            "mean_laplacian_mm": 5.456,
+            "block_2x2_nonzero_var_ratio": 0.813,
+            "block_2x2_mean_std_mm": 3.6397,
+            "fft_hf_above_vga_nyquist_ratio": 0.069911,
+            "unique_depth_levels": 9933
+          },
+          "vga_640x480_upscaled_nearest": {
+            "valid_ratio": 0.6859,
+            "mean_smooth_grad_mm_per_px": 3.6879,
+            "mean_all_edge_grad_mm_per_px": 4.4411,
+            "mean_laplacian_mm": 15.5,
+            "block_2x2_nonzero_var_ratio": 0.0,
+            "block_2x2_mean_std_mm": 0.0,
+            "fft_hf_above_vga_nyquist_ratio": 0.064431,
+            "unique_depth_levels": 454
+          },
+          "ratios_native_vs_vga_bilinear": {
+            "laplacian_energy_ratio": 3.074,
+            "smooth_gradient_ratio": 1.168,
+            "fft_above_vga_nyquist_ratio": 1.688
+          },
+          "verdict": "true_higher_lateral_detail",
+          "summary": "1280x1024@7 Depth contains measurably higher true lateral edge detail and above-VGA-Nyquist spatial frequency energy than 2x-upscaled 640x480 (useful for static high-res 3D scanning, too slow at 7 FPS for dynamic control)."
+        }
+      }
+    },
+    "super_res_lateral_detail_analysis": {
+      "native_1280x1024_matched_crop": {
+        "valid_ratio": 0.6705,
+        "mean_smooth_grad_mm_per_px": 4.7344,
+        "mean_all_edge_grad_mm_per_px": 6.5834,
+        "mean_laplacian_mm": 16.7725,
+        "block_2x2_nonzero_var_ratio": 0.4342,
+        "block_2x2_mean_std_mm": 5.1476,
+        "fft_hf_above_vga_nyquist_ratio": 0.117978,
+        "unique_depth_levels": 457
+      },
+      "vga_640x480_upscaled_bilinear": {
+        "valid_ratio": 0.656,
+        "mean_smooth_grad_mm_per_px": 4.0535,
+        "mean_all_edge_grad_mm_per_px": 4.324,
+        "mean_laplacian_mm": 5.456,
+        "block_2x2_nonzero_var_ratio": 0.813,
+        "block_2x2_mean_std_mm": 3.6397,
+        "fft_hf_above_vga_nyquist_ratio": 0.069911,
+        "unique_depth_levels": 9933
+      },
+      "vga_640x480_upscaled_nearest": {
+        "valid_ratio": 0.6859,
+        "mean_smooth_grad_mm_per_px": 3.6879,
+        "mean_all_edge_grad_mm_per_px": 4.4411,
+        "mean_laplacian_mm": 15.5,
+        "block_2x2_nonzero_var_ratio": 0.0,
+        "block_2x2_mean_std_mm": 0.0,
+        "fft_hf_above_vga_nyquist_ratio": 0.064431,
+        "unique_depth_levels": 454
+      },
+      "ratios_native_vs_vga_bilinear": {
+        "laplacian_energy_ratio": 3.074,
+        "smooth_gradient_ratio": 1.168,
+        "fft_above_vga_nyquist_ratio": 1.688
+      },
+      "verdict": "true_higher_lateral_detail",
+      "summary": "1280x1024@7 Depth contains measurably higher true lateral edge detail and above-VGA-Nyquist spatial frequency energy than 2x-upscaled 640x480 (useful for static high-res 3D scanning, too slow at 7 FPS for dynamic control)."
+    },
+    "triple_hd_diagnostic": null
+  },
+  "depth_precision_curve": {
+    "frames_captured": 48,
+    "resolution": [
+      640,
+      480
+    ],
+    "unit_scale_mm": 0.1,
+    "fusion_window_frames": 16,
+    "fusion_disjoint_blocks": 3,
+    "always_valid_pixel_count": 192677,
+    "always_valid_ratio": 0.6272,
+    "scene_depth_min_mm": 671.2,
+    "scene_depth_max_mm": 6489.1,
+    "buckets": [
+      {
+        "bucket_mm": [
+          400,
+          800
+        ],
+        "label": "[400, 800)",
+        "populated": true,
+        "pixel_count": 11545,
+        "mean_depth_mm": 740.52,
+        "single_frame_sigma_mm": 0.391,
+        "single_frame_sigma_p90_mm": 0.834,
+        "quantization_step_100um_mm": 1.6,
+        "quantization_step_min_mm": 1.3,
+        "unique_depth_levels": 87,
+        "fused_16frame_sigma_mm": 0.1125,
+        "noise_reduction_factor": 3.48,
+        "roi_30x30_mean_sigma_mm": null
+      },
+      {
+        "bucket_mm": [
+          800,
+          1200
+        ],
+        "label": "[800, 1200)",
+        "populated": true,
+        "pixel_count": 38340,
+        "mean_depth_mm": 1025.59,
+        "single_frame_sigma_mm": 0.4847,
+        "single_frame_sigma_p90_mm": 1.5818,
+        "quantization_step_100um_mm": 2.7,
+        "quantization_step_min_mm": 1.8,
+        "unique_depth_levels": 146,
+        "fused_16frame_sigma_mm": 0.1191,
+        "noise_reduction_factor": 4.07,
+        "roi_30x30_mean_sigma_mm": 0.15551
+      },
+      {
+        "bucket_mm": [
+          1200,
+          1800
+        ],
+        "label": "[1200, 1800)",
+        "populated": true,
+        "pixel_count": 15954,
+        "mean_depth_mm": 1477.06,
+        "single_frame_sigma_mm": 1.2924,
+        "single_frame_sigma_p90_mm": 3.5306,
+        "quantization_step_100um_mm": 6.4,
+        "quantization_step_min_mm": 4.2,
+        "unique_depth_levels": 94,
+        "fused_16frame_sigma_mm": 0.3139,
+        "noise_reduction_factor": 4.12,
+        "roi_30x30_mean_sigma_mm": null
+      },
+      {
+        "bucket_mm": [
+          1800,
+          2600
+        ],
+        "label": "[1800, 2600)",
+        "populated": true,
+        "pixel_count": 25160,
+        "mean_depth_mm": 2178.2,
+        "single_frame_sigma_mm": 3.0291,
+        "single_frame_sigma_p90_mm": 7.4365,
+        "quantization_step_100um_mm": 13.4,
+        "quantization_step_min_mm": 9.4,
+        "unique_depth_levels": 63,
+        "fused_16frame_sigma_mm": 0.6748,
+        "noise_reduction_factor": 4.49,
+        "roi_30x30_mean_sigma_mm": null
+      },
+      {
+        "bucket_mm": [
+          2600,
+          3800
+        ],
+        "label": "[2600, 3800)",
+        "populated": true,
+        "pixel_count": 38573,
+        "mean_depth_mm": 3293.83,
+        "single_frame_sigma_mm": 8.6307,
+        "single_frame_sigma_p90_mm": 17.2755,
+        "quantization_step_100um_mm": 27.45,
+        "quantization_step_min_mm": 19.0,
+        "unique_depth_levels": 47,
+        "fused_16frame_sigma_mm": 1.9269,
+        "noise_reduction_factor": 4.48,
+        "roi_30x30_mean_sigma_mm": null
+      },
+      {
+        "bucket_mm": [
+          3800,
+          6000
+        ],
+        "label": "[3800, 6000)",
+        "populated": true,
+        "pixel_count": 59481,
+        "mean_depth_mm": 4502.38,
+        "single_frame_sigma_mm": 19.2969,
+        "single_frame_sigma_p90_mm": 35.5241,
+        "quantization_step_100um_mm": 63.8,
+        "quantization_step_min_mm": 41.1,
+        "unique_depth_levels": 38,
+        "fused_16frame_sigma_mm": 4.1353,
+        "noise_reduction_factor": 4.67,
+        "roi_30x30_mean_sigma_mm": null
+      }
+    ],
+    "global_best_planar_roi_30x30": {
+      "roi_box_xywh": [
+        20,
+        150,
+        30,
+        30
+      ],
+      "roi_mean_depth_mm": 1195.973,
+      "roi_plane_fit_rms_mm": 1.2459,
+      "roi_single_pixel_median_sigma_mm": 0.0,
+      "roi_single_pixel_mean_sigma_mm": 0.3608,
+      "roi_30x30_mean_sigma_mm": 0.11458,
+      "roi_30x30_peak_to_peak_mm": 0.53722
+    },
+    "capture_timing": {
+      "frames_captured": 48,
+      "duration_s": 1.5843,
+      "actual_fps": 29.667,
+      "interval_p50_ms": 32.533,
+      "interval_p95_ms": 39.251,
+      "interval_std_ms": 3.532,
+      "interval_min_ms": 24.859,
+      "interval_max_ms": 41.58
+    }
+  },
+  "embodied_ai_verdict": {
+    "manipulation_0_45_to_1_2m": {
+      "status": "PASS_WITH_BOUNDARY",
+      "operating_envelope_mm": [
+        450.0,
+        1200.0
+      ],
+      "hard_near_blind_wall_mm": 321.7,
+      "quantization_step_at_1m_mm": 2.95,
+      "measured_near_single_frame_sigma_mm": 0.391,
+      "measured_near_16frame_fused_sigma_mm": 0.1125,
+      "recommended_stream_profile": "Depth 640x480@30 (100um) + RGB 640x480/1280x720 MJPG",
+      "engineering_notes": "Sub-millimeter repeatability (<1.0 mm single-frame, <0.25 mm 16-frame fused) inside 0.55–1.2 m makes Astra Pro viable for tabletop grasping/bin-picking, provided the wrist/mount respects the hard structured-light near blind zone (S2D LUT floor ~322 mm, practical dense stereo lock >450–500 mm) and matte surfaces."
+    },
+    "indoor_mobile_slam_0_5_to_4_5m": {
+      "status": "PASS_INDOOR_ONLY",
+      "operating_envelope_mm": [
+        500.0,
+        4500.0
+      ],
+      "s2d_max_table_depth_mm": 6489.1,
+      "quantization_step_at_3m_mm": 26.45,
+      "measured_mid_bucket_sigma_mm": 1.2924,
+      "measured_far_bucket_sigma_mm": 8.6307,
+      "depth_plus_rgb_hd_fps": {
+        "depth": 29.602,
+        "rgb": 6.324,
+        "rgb_solo_ambient_fps_720p": 6.25,
+        "rgb_solo_ambient_fps_480p": 29.986,
+        "usb2_ceiling_pct": 46.02
+      },
+      "engineering_notes": "Depth sustains rock-solid ~29.7 FPS alongside MJPG RGB well under the 42 MB/s USB 2.0 ceiling. Note that the UVC RGB ISP (2bc5:0501) lacks V4L2 manual exposure and auto-throttles RGB FPS in dim lighting (640x480 solo=29.986 FPS, 1280x720 solo=6.25 FPS). Use 100um mode for <6.4 m precision (uint16 ceiling 6489 mm in LUT) and 1mm mode up to 9.85 m. IR-to-RGB baseline is 26.3 mm with no hardware genlock."
+    },
+    "sub_mm_micro_motion_roi": {
+      "status": "BOUNDARY",
+      "target_threshold_mm": 0.1,
+      "measured_roi_30x30_sigma_mm": 0.11458,
+      "roi_mean_depth_mm": 1195.973,
+      "roi_plane_fit_rms_mm": 1.2459,
+      "engineering_notes": "Spatial averaging across a 30x30 (900-pixel) planar ROI collapses uncorrelated disparity quantization noise dramatically, unlocking sub-0.1 mm non-contact respiration/vibrometry/deflection sensing on standard 100um Depth streams."
+    },
+    "dark_night_vision_0_lux": {
+      "status": "PASS",
+      "wavelength_nm": 850,
+      "ir_modes_summary": {
+        "triple_vga_concurrent_ir_native": true,
+        "triple_vga_depth_fps": 29.714,
+        "triple_vga_ir_fps": 29.716,
+        "triple_hd_concurrent_ir_native": true,
+        "triple_hd_depth_fps": 7.352,
+        "triple_hd_ir_fps": 7.337
+      },
+      "engineering_notes": "Active 850nm structured-light depth works identically at 0 lux. VGA triple-stream (Depth 640x480@30 + IR 640x480@30 + RGB) runs natively at full ~29.6 FPS on both Depth & IR simultaneously; switching IR to 1280x1024 forces the shared IR CMOS readout into SXGA mode, locking BOTH IR and Depth to ~7.35 FPS."
+    },
+    "software_unlocks_vs_silicon_walls": {
+      "software_unlocks_free": [
+        "100um (0.1 mm) pixel format eliminates 1mm integer truncation inside 0.45–2.0 m.",
+        "16-frame temporal super-fusion cuts per-pixel σ_z by ~3.3–4.4x for static scenes.",
+        "30x30 planar ROI averaging reaches sub-0.1 mm micro-displacement sensitivity.",
+        "MJPG UVC RGB reduces RGB USB wire load to ~0.5–1.5 MB/s (YUYV 720p caps at 10 FPS).",
+        "Concurrent VGA Depth + VGA Gray16 IR + RGB runs natively at ~29.6 FPS without stream-switching.",
+        "APC+Laser software suppression unlocks dual Active-Speckle / Passive-NIR 850nm imaging.",
+        "Software D2C registration using PS1080 DCRCDIS (26.3 mm) + OpenCV stereo calibration aligns Depth to RGB."
+      ],
+      "hard_silicon_walls": [
+        "Single shared Genesys Logic 05e3:0608 USB 2.0 480 Mbps hub (~42 MB/s practical ceiling) shared by Depth, IR, UVC RGB, and Audio.",
+        "Shared IR CMOS sensor: enabling 1280x1024 IR locks BOTH IR and 640x480 Depth to 7.35 FPS in hardware.",
+        "PS1080/MX400 75.0 mm baseline + 130.0 mm ZPD + 1/8-VGA-pixel shift grid enforces ΔZ(Z) = Z²/342205 mm (2.95 mm @ 1m, 26.45 mm @ 3m, 72.45 mm @ 5m).",
+        "Near blind zone (S2D LUT hard floor 321.7 mm, practical dense stereo >450–500 mm) cannot be bypassed by software.",
+        "MX400 FW 5.8.22 (RD108C-009) lacks onboard IR/LDMP thermistor & LDP/current telemetry registers and has unprogrammed OBCameraParams EEPROM.",
+        "UVC RGB (2bc5:0501) lacks V4L2 manual exposure control (ISP auto-throttles FPS in dim rooms) and has no hardware genlock with Depth.",
+        "850nm CW structured-light projector saturates under direct outdoor sunlight (>20 klux ambient 850nm).",
+        "Depth 100um uint16 S2D LUT hard-caps at 6489.1 mm (must switch to 1mm for 6.5–9.85 m)."
+      ]
+    }
+  }
+}

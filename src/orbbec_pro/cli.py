@@ -613,6 +613,361 @@ def _cmd_studio(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_benchmark_limits(args: argparse.Namespace) -> int:
+    from orbbec_pro.benchmark_limits import (
+        DEFAULT_REPORT_PATH,
+        load_cached_limits_report,
+        run_hardware_benchmark,
+    )
+
+    if args.run_live:
+        print(f"Running live Silicon Limits hardware torture suite ({args.frames} frames/mode)...")
+        report = run_hardware_benchmark(
+            save_path=DEFAULT_REPORT_PATH,
+            frames_per_mode=int(args.frames),
+        )
+    else:
+        report = load_cached_limits_report()
+        if report is None:
+            print(
+                f"Cached report not found at {DEFAULT_REPORT_PATH}. "
+                "Re-run with --run-live to execute the live hardware torture suite.",
+                file=sys.stderr,
+            )
+            return 1
+
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0
+
+    sr = report.get("silicon_registers") or {}
+    ident = sr.get("identity") or {}
+    tri = sr.get("triangulation_model") or {}
+    s2d_100 = sr.get("s2d_table_100um") or {}
+    s2d_1mm = sr.get("s2d_table_1mm") or {}
+    usb = report.get("usb_bus_matrix") or {}
+    curve = report.get("depth_precision_curve") or {}
+    verdict = report.get("embodied_ai_verdict") or {}
+
+    print("=== Orbbec Astra Pro Silicon Limits Dossier ===")
+    print(
+        f"Device        : {ident.get('vendor', 'Orbbec')} {ident.get('name', 'Astra Pro')} "
+        f"| SN={ident.get('serial_number')} | FW={ident.get('firmware_version')} "
+        f"| Generated={report.get('generated_at_utc')}"
+    )
+    print(
+        f"Triangulation : LDDIS={tri.get('baseline_ld_to_ir_mm')} mm | "
+        f"DCRCDIS={tri.get('baseline_ir_to_rgb_mm')} mm | ZPD={tri.get('zpd_mm')} mm | "
+        f"ZPPS={tri.get('zpps_mm')} mm/px | f_vga={tri.get('focal_length_px_mode')} px | "
+        f"PARAM_COEFF={tri.get('param_coeff')}"
+    )
+    print(
+        f"S2D LUT Walls : 100um=[{s2d_100.get('min_nonzero_depth_mm')}, {s2d_100.get('max_table_depth_mm')}] mm | "
+        f"1mm=[{s2d_1mm.get('min_nonzero_depth_mm')}, {s2d_1mm.get('max_table_depth_mm')}] mm"
+    )
+
+    modes = usb.get("modes") or {}
+    if modes:
+        print("\n[USB 2.0 480 Mbps Saturation Matrix]")
+        print(f"  {'Mode':<36s} {'Depth FPS':>9s} {'IR FPS':>8s} {'RGB FPS':>8s} {'Packed%':>8s} {'Sat':>5s}")
+        print("  " + "-" * 78)
+        for mname, mdata in modes.items():
+            streams = mdata.get("streams") or {}
+            dfps = (streams.get("depth") or {}).get("actual_fps")
+            ifps = (streams.get("ir") or {}).get("actual_fps")
+            rfps = (streams.get("rgb") or {}).get("actual_fps")
+            pct = mdata.get("usb2_packed_ceiling_pct", mdata.get("usb2_ceiling_pct"))
+            sat = "YES" if mdata.get("saturated") else "no"
+            print(
+                f"  {mname:<36s} "
+                f"{(f'{dfps:.2f}' if dfps is not None else '--'):>9s} "
+                f"{(f'{ifps:.2f}' if ifps is not None else '--'):>8s} "
+                f"{(f'{rfps:.2f}' if rfps is not None else '--'):>8s} "
+                f"{(f'{pct:.1f}%' if pct is not None else '--'):>8s} "
+                f"{sat:>5s}"
+            )
+
+    buckets = curve.get("buckets") or []
+    if buckets:
+        print("\n[Empirical Depth Precision: Single-Frame vs 16-Frame Super-Fusion]")
+        print(f"  {'Bucket (mm)':<14s} {'Mean Z':>8s} {'1F sigma':>9s} {'16F sigma':>10s} {'Gain':>7s} {'Q-Step':>8s}")
+        print("  " + "-" * 60)
+        for b in buckets:
+            if not b.get("populated"):
+                continue
+            mz = b.get("mean_depth_mm")
+            s1 = b.get("single_frame_sigma_mm")
+            s16 = b.get("fused_16frame_sigma_mm")
+            gn = b.get("noise_reduction_factor")
+            qs = b.get("quantization_step_100um_mm")
+            print(
+                f"  {str(b.get('label', '')):<14s} "
+                f"{(f'{mz:.1f}' if mz is not None else '--'):>8s} "
+                f"{(f'{s1:.3f}' if s1 is not None else '--'):>9s} "
+                f"{(f'{s16:.3f}' if s16 is not None else '--'):>10s} "
+                f"{(f'{gn:.2f}x' if gn is not None else '--'):>7s} "
+                f"{(f'{qs:.2f}' if qs is not None else '--'):>8s}"
+            )
+    roi = curve.get("global_best_planar_roi_30x30") or {}
+    if roi:
+        print(
+            f"  30x30 Planar ROI Floor: sigma={roi.get('roi_30x30_mean_sigma_mm')} mm "
+            f"@ Z={roi.get('roi_mean_depth_mm')} mm (plane RMS={roi.get('roi_plane_fit_rms_mm')} mm)"
+        )
+
+    if verdict:
+        print("\n[Embodied AI Hardware Verdicts]")
+        for k in (
+            "manipulation_0_45_to_1_2m",
+            "indoor_mobile_slam_0_5_to_4_5m",
+            "sub_mm_micro_motion_roi",
+            "dark_night_vision_0_lux",
+        ):
+            v = verdict.get(k)
+            if isinstance(v, dict):
+                print(f"  - {k:<32s}: {v.get('status')}")
+    return 0
+
+
+def _cmd_grasp_6dof(args: argparse.Namespace) -> int:
+    import cv2
+    from orbbec_pro.embodied_robotics import TabletopGraspPlanner3D
+    from orbbec_pro.hal import AstraProCamera
+
+    planner = TabletopGraspPlanner3D(max_gripper_mm=float(args.max_gripper_mm))
+    with AstraProCamera(precision=DepthPrecision.UM_100, enable_depth=True, enable_rgb=True) as cam:
+        bundle = None
+        for _ in range(5):
+            bundle = cam.read_synced()
+        assert bundle is not None
+
+    result = planner.analyze(bundle)
+    hud = planner.render_grasp_hud(bundle, result)
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(out_path), hud)
+
+    if args.json:
+        payload = _to_jsonable(result)
+        payload["output_image"] = str(out_path)
+        print(json.dumps(payload, indent=2))
+    else:
+        print(f"=== 6-DoF Tabletop Grasp Planner (max_gripper={args.max_gripper_mm:.1f} mm) ===")
+        if result.plane is not None:
+            p = result.plane
+            print(
+                f"  Support Plane : Z={p.plane_distance_mm:.1f} mm | "
+                f"Tilt={p.camera_tilt_deg:.1f} deg | RMS={p.inlier_rms_mm:.2f} mm | "
+                f"Inliers={p.inlier_count} ({p.inlier_ratio * 100:.1f}%)"
+            )
+        else:
+            print("  Support Plane : NOT DETECTED")
+        print(f"  Objects Found : {len(result.objects)} | Best Grasp: {result.best_grasp_id} | {result.processing_ms:.1f} ms")
+        if result.objects:
+            print(
+                f"  {'ID':>3s} {'L x W x H (mm)':<18s} {'Vol(cm3)':>8s} "
+                f"{'Grasp XYZ (mm)':<24s} {'Jaw(mm)':>8s} {'Clr':>4s} {'OK':>4s}"
+            )
+            print("  " + "-" * 74)
+            for o in result.objects:
+                l_mm, w_mm, h_mm = o.dimensions_lwh_mm
+                gx, gy, gz = o.grasp_center_xyz_mm
+                print(
+                    f"  {o.object_id:3d} {f'{l_mm:.0f}x{w_mm:.0f}x{h_mm:.0f}':<18s} {o.volume_cm3:8.1f} "
+                    f"{f'({gx:+.0f},{gy:+.0f},{gz:.0f})':<24s} {o.jaw_opening_mm:8.1f} "
+                    f"{'yes' if o.clearance_ok else 'no':>4s} {'YES' if o.graspable else 'no':>4s}"
+                )
+        print(f"  Saved HUD PNG : {out_path}")
+    return 0
+
+
+def _cmd_nav_bev(args: argparse.Namespace) -> int:
+    import cv2
+    from orbbec_pro.embodied_robotics import (
+        MobileNavigationEngine3D,
+        TabletopGraspPlanner3D,
+        build_vla_scene_graph,
+    )
+    from orbbec_pro.hal import AstraProCamera
+
+    with AstraProCamera(precision=DepthPrecision.UM_100, enable_depth=True, enable_rgb=True) as cam:
+        bundle = None
+        for _ in range(5):
+            bundle = cam.read_synced()
+        assert bundle is not None
+        telemetry = cam.get_telemetry()
+
+    doa = None
+    audio_err = None
+    if args.with_audio:
+        try:
+            from orbbec_pro.audio_array import capture_audio_chunk, estimate_sound_doa
+
+            chunk = capture_audio_chunk(0.6)
+            doa = estimate_sound_doa(chunk)
+        except Exception as exc:
+            audio_err = str(exc)
+
+    grasp_res = TabletopGraspPlanner3D().analyze(bundle)
+    nav_engine = MobileNavigationEngine3D()
+    nav_res = nav_engine.analyze(bundle, doa=doa, grasp_objects=grasp_res.objects)
+    bev_img = nav_engine.render_bev_hud(nav_res)
+
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(out_path), bev_img)
+
+    vla_graph = build_vla_scene_graph(telemetry, grasp_res, nav_res)
+    if args.vla_json:
+        vla_path = Path(args.vla_json)
+        vla_path.parent.mkdir(parents=True, exist_ok=True)
+        vla_path.write_text(json.dumps(vla_graph, indent=2), encoding="utf-8")
+
+    print("=== 2.5D Bird's-Eye Navigation & Virtual 120-Ray LiDAR ===")
+    print(f"  Safety Status : {nav_res.safety_status}")
+    print(f"  Best Heading  : {nav_res.best_heading_deg:+.1f} deg (corridor={nav_res.max_clear_corridor_mm:.0f} mm)")
+    print(
+        f"  Min Obstacle  : "
+        f"{f'{nav_res.min_obstacle_distance_mm:.0f} mm' if nav_res.min_obstacle_distance_mm is not None else 'NONE'}"
+    )
+    print(f"  Free Area     : {nav_res.free_area_m2:.2f} m^2 | Latency: {nav_res.processing_ms:.1f} ms")
+    if nav_res.audio_target is not None:
+        at = nav_res.audio_target
+        print(
+            f"  3D Sound Lock : az={at.azimuth_deg:+.1f} deg (conf={at.confidence:.2f}) "
+            f"xyz={at.matched_xyz_mm} obj={at.matched_object_id}"
+        )
+    elif audio_err:
+        print(f"  Audio DOA     : skipped ({audio_err})")
+    print(f"  Saved BEV PNG : {out_path}")
+    if args.vla_json:
+        print(f"  Saved VLA JSON: {args.vla_json}")
+    return 0
+
+
+def _cmd_reconstruct_mesh(args: argparse.Namespace) -> int:
+    import cv2
+    from orbbec_pro.advanced_optics import MultiFrameMeshReconstructor3D
+    from orbbec_pro.hal import AstraProCamera
+
+    n_frames = max(1, int(args.frames))
+    stride = max(1, int(args.stride))
+    reconstructor = MultiFrameMeshReconstructor3D()
+
+    with AstraProCamera(precision=DepthPrecision.UM_100, enable_depth=True, enable_rgb=True) as cam:
+        for _ in range(3):
+            cam.read_synced()
+        for _ in range(n_frames):
+            bundle = cam.read_synced()
+            reconstructor.push_frame(bundle.depth, rgb=bundle.rgb)
+
+    res = reconstructor.finalize(mesh_stride=stride)
+    obj_path, n_verts, n_tris = reconstructor.export_obj(Path(args.out_obj), mesh_stride=stride)
+
+    normals_path = Path(args.out_normals)
+    normals_path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(normals_path), res.normal_map_bgr)
+
+    print("=== Multi-Frame Variance-Weighted 3D Mesh Reconstructor ===")
+    print(f"  Frames Fused  : {res.frames_integrated} (mesh stride={stride})")
+    print(f"  Mesh Geometry : {n_verts} vertices | {n_tris} triangles")
+    print(f"  Median SigmaZ : {res.median_sigma_mm:.4f} mm | Valid Ratio: {res.valid_ratio * 100:.1f}%")
+    print(f"  Saved .OBJ    : {obj_path}")
+    print(f"  Saved Normals : {normals_path}")
+    return 0
+
+
+def _cmd_vibrometer(args: argparse.Namespace) -> int:
+    import cv2
+    from orbbec_pro.advanced_optics import OpticalMicroMotionVibrometer
+    from orbbec_pro.hal import AstraProCamera
+
+    n_frames = max(4, int(args.frames))
+    depth_frames = []
+    with AstraProCamera(precision=DepthPrecision.UM_100, enable_depth=True, enable_rgb=False) as cam:
+        for _ in range(5):
+            cam.read_synced()
+        for _ in range(n_frames):
+            depth_frames.append(cam.read_synced().depth)
+
+    vib = OpticalMicroMotionVibrometer()
+    res = vib.analyze_sequence(depth_frames)
+    hud = vib.render_vibrometer_hud(res, ref_depth=depth_frames[0])
+
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(out_path), hud)
+
+    if args.json:
+        payload = _to_jsonable(res)
+        payload["output_image"] = str(out_path)
+        print(json.dumps(payload, indent=2))
+    else:
+        print("=== Optical Micro-Motion & Respiration Vibrometer (100um) ===")
+        print(f"  Motion Regime : {res.motion_regime}")
+        print(f"  Peak-to-Peak  : {res.peak_to_peak_mm:.4f} mm | RMS: {res.rms_amplitude_mm:.4f} mm")
+        print(f"  Dominant Freq : {res.dominant_freq_hz:.3f} Hz ({res.rate_bpm:.1f} BPM) | SNR: {res.spectral_snr_db:.1f} dB")
+        print(f"  ROI / Range   : {res.roi_xywh} @ {res.mean_distance_mm:.1f} mm ({res.frame_count} frames, {res.effective_fps:.1f} FPS)")
+        print(f"  Saved Plot PNG: {out_path}")
+    return 0
+
+
+def _cmd_spectral_material(args: argparse.Namespace) -> int:
+    import cv2
+    from orbbec_pro.advanced_optics import CrossSpectralMaterialScanner
+    from orbbec_pro.hal import AstraProCamera
+
+    with AstraProCamera(
+        precision=DepthPrecision.UM_100,
+        enable_depth=True,
+        enable_rgb=True,
+        enable_ir=True,
+        ir_width=640,
+        ir_height=480,
+    ) as cam:
+        bundle = None
+        for _ in range(5):
+            bundle = cam.read_synced()
+        assert bundle is not None
+        if bundle.ir is None and hasattr(cam, "read_ir_frame"):
+            try:
+                bundle = dataclasses.replace(bundle, ir=cam.read_ir_frame())
+            except Exception:
+                pass
+
+    scanner = CrossSpectralMaterialScanner()
+    res = scanner.analyze(bundle)
+    hud = scanner.render_material_hud(bundle, res)
+
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(out_path), hud)
+
+    if args.json:
+        payload = {
+            "glass_hazard_detected": bool(res.glass_hazard_detected),
+            "glass_hazard_bboxes": [list(b) for b in res.glass_hazard_bboxes],
+            "nir_rgb_ratio_mean": round(float(res.nir_rgb_ratio_mean), 4),
+            "class_ratios": {k: round(float(v), 5) for k, v in res.class_ratios.items()},
+            "output_image": str(out_path),
+        }
+        print(json.dumps(payload, indent=2))
+    else:
+        print("=== 850nm Cross-Spectral Material & Glass Hazard Scanner ===")
+        if res.glass_hazard_detected:
+            print(f"  ALERT         : GLASS / SPECULAR HAZARD DETECTED ({len(res.glass_hazard_bboxes)} region(s))")
+            for idx, (bx, by, bw, bh) in enumerate(res.glass_hazard_bboxes, start=1):
+                print(f"    - Hazard #{idx}: x={bx}, y={by}, w={bw}, h={bh}")
+        else:
+            print("  Hazard Status : PATH CLEAR (no invisible glass/specular dropouts)")
+        print(f"  Mean NIR/RGB  : {res.nir_rgb_ratio_mean:.3f}")
+        print("  Class Breakdown:")
+        for cname, frac in res.class_ratios.items():
+            print(f"    - {cname:<30s}: {frac * 100:5.2f}%")
+        print(f"  Saved HUD PNG : {out_path}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level CLI argument parser."""
     parser = argparse.ArgumentParser(
@@ -667,6 +1022,44 @@ def build_parser() -> argparse.ArgumentParser:
     p_st.add_argument("--host", default="0.0.0.0", help="Bind host (default: 0.0.0.0)")
     p_st.add_argument("--port", type=int, default=8765, help="Bind port (default: 8765)")
     p_st.set_defaults(func=_cmd_studio)
+
+    p_bl = sub.add_parser("benchmark-limits", help="Inspect cached Silicon Limits dossier or run live hardware torture suite")
+    bl_mode = p_bl.add_mutually_exclusive_group()
+    bl_mode.add_argument("--cached", action="store_true", help="Load cached hardware_limits_report.json (default)")
+    bl_mode.add_argument("--run-live", action="store_true", help="Re-run the full live USB hardware torture benchmark")
+    p_bl.add_argument("--frames", type=int, default=40, help="Frames per USB mode when running live (default: 40)")
+    p_bl.add_argument("--json", action="store_true", help="Output full benchmark report as JSON")
+    p_bl.set_defaults(func=_cmd_benchmark_limits)
+
+    p_gr = sub.add_parser("grasp-6dof", help="Segment tabletop objects and synthesize 6-DoF parallel-jaw grasps")
+    p_gr.add_argument("--max-gripper-mm", type=float, default=95.0, help="Max parallel-jaw opening in mm (default: 95.0)")
+    p_gr.add_argument("--out", default="output/grasp_6dof.png", help="Output annotated HUD PNG path")
+    p_gr.add_argument("--json", action="store_true", help="Output grasp result as JSON")
+    p_gr.set_defaults(func=_cmd_grasp_6dof)
+
+    p_nv = sub.add_parser("nav-bev", help="Generate 2.5D BEV occupancy map, 120-ray virtual LiDAR & VLA scene graph")
+    p_nv.add_argument("--with-audio", action="store_true", help="Capture 0.6s dual-mic audio DOA for 3D acoustic grounding")
+    p_nv.add_argument("--out", default="output/nav_bev.png", help="Output BEV radar PNG path")
+    p_nv.add_argument("--vla-json", default="output/vla_scene.json", help="Optional path to export VLA scene graph JSON")
+    p_nv.set_defaults(func=_cmd_nav_bev)
+
+    p_rm = sub.add_parser("reconstruct-mesh", help="Fuse multi-frame 100um depth into a clean .OBJ mesh + photometric normals")
+    p_rm.add_argument("--frames", type=int, default=16, help="Number of 100um depth frames to fuse (default: 16)")
+    p_rm.add_argument("--stride", type=int, default=2, help="Mesh grid subsampling stride (default: 2)")
+    p_rm.add_argument("--out-obj", default="output/fused_mesh.obj", help="Output Wavefront .OBJ mesh path")
+    p_rm.add_argument("--out-normals", default="output/normals.png", help="Output photometric normal map PNG path")
+    p_rm.set_defaults(func=_cmd_reconstruct_mesh)
+
+    p_vb = sub.add_parser("vibrometer", help="Run non-contact sub-millimeter micro-motion & respiration vibrometer")
+    p_vb.add_argument("--frames", type=int, default=75, help="Number of 100um frames to analyze (~2.5s @ 30fps)")
+    p_vb.add_argument("--out", default="output/vibrometer.png", help="Output oscilloscope HUD PNG path")
+    p_vb.add_argument("--json", action="store_true", help="Output vibrometry metrics as JSON")
+    p_vb.set_defaults(func=_cmd_vibrometer)
+
+    p_sm = sub.add_parser("spectral-material", help="Run 850nm cross-spectral material & invisible-glass hazard scanner")
+    p_sm.add_argument("--out", default="output/spectral_material.png", help="Output material overlay PNG path")
+    p_sm.add_argument("--json", action="store_true", help="Output spectral material analysis as JSON")
+    p_sm.set_defaults(func=_cmd_spectral_material)
 
     return parser
 

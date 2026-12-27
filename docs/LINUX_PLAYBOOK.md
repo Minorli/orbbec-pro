@@ -135,7 +135,7 @@ v4l2-ctl -d /dev/orbbec-rgb-0 --set-ctrl=power_line_frequency=1,white_balance_au
 | **`DepthPrecision.UM_100` (`"100um"`)** | `ONI_PIXEL_FORMAT_DEPTH_100_UM (101)` | `0.1 mm` | `~6.55 m` (`65535 × 0.1 mm`) | **3D 人脸活体防伪、鼻尖隆起微距测量、精密桌面点云建模** |
 | **`DepthPrecision.MM_1` (`"1mm"`)** | `ONI_PIXEL_FORMAT_DEPTH_1_MM (100)` | `1.0 mm` | `~65.5 m`（受硬件光学量程约束） | **远距人体骨骼追踪、室内导航避障、通用 SLAM** |
 
-> 注意：`100um` 模式下若场景中有极少数物体超过 `6.55 m`，传感器原生值可能发生溢出截断；实际室内 Astra Pro 有效测距区间通常为 `0.6 m – 4.0 m`（如实测报告中 `min=915.6 mm`, `max=3650.7 mm`, 有效率 `92.52%`）。此外，真机实测确认共支持 **8 种硬件 Depth 模式**，包括高分辨率静态模式 **`1280×1024 @ 7 FPS` `100µm`（1.31M 点级）**，适合静态精密扫描建模。
+> 注意：`S2D_TABLE (0x10801112)` 实测揭示 `100µm` 硬件硬量程为 **`321.7 – 6489.1 mm`**（超过 `6.49 m` 会发生 `uint16` 溢出，须切至 `1mm` 模式以覆盖 **`321.0 – 9851.0 mm`**）。且 `OBCameraParams` EEPROM 在 MX400 上未烧录，精确 D2C 配准请使用寄存器实测基线 **`DCRCDIS = 26.3 mm`** 叠加双目标定（完整数据见 [`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)）。真机还验证 **`1280×1024 @ 7.35 FPS` `100µm`** 为真高横向细节模式（较 `2×` 上采样 VGA 提升 **`3.074×`** 拉普拉斯能量），适合静态精密三维扫描。
 
 ```bash
 # 导出 0.1mm 亚毫米精度二进制 PLY 点云与等轴测预览
@@ -153,10 +153,10 @@ Astra Pro 的红外投射器通过衍射光学元件（DOE）向场景投射高�
 
 | IR 硬件分辨率与帧率 | 像素量（相对 `640×480`） | 宽高比 | 与 `640×480@30` Depth + MJPG RGB 并发 | 推荐用途 |
 | --- | ---: | :---: | :---: | --- |
-| **`1280×1024 @ 30 FPS`** | **1.31 MP (`4.27×`)** | `5:4` (SXGA) | ✅ **全帧率 30 FPS 并发** | **首选默认！最细腻原生采样 + 主动散斑滤除夜视** |
-| **`1280×960 @ 30 FPS`** | 1.23 MP (`4.00×`) | `4:3` | ✅ 全帧率 30 FPS 并发 | 与 `640×480` 深度图 4:3 视野严格匹配 |
-| `1280×720 @ 30 FPS` | 0.92 MP (`3.00×`) | `16:9` | ✅ 并发 | 与 `1280×720` RGB 宽屏视角构图对齐 |
-| `640×480 @ 30 FPS` | 0.31 MP (`1.00×`) | `4:3` | ✅ 并发 | 低带宽/轻负载兼容模式 |
+| **`1280×1024 @ 30 FPS`** | **1.31 MP (`4.27×`)** | `5:4` (SXGA) | 🔒 **触发共享 CMOS 锁频至 `7.35 FPS`** | 静态细腻采样、主动散斑滤除精检（详见 [白皮书 §2.3](HARDWARE_LIMITS_BENCHMARK.md#23-三大关键底层架构发现)） |
+| **`1280×960 @ 30 FPS`** | 1.23 MP (`4.00×`) | `4:3` | ⚠️ 共享单色 CMOS 读出模式 | 与 `640×480` 深度图 4:3 视野严格匹配 |
+| `1280×720 @ 30 FPS` | 0.92 MP (`3.00×`) | `16:9` | ⚠️ 共享单色 CMOS 读出模式 | 与 `1280×720` RGB 宽屏视角构图对齐 |
+| **`640×480 @ 30 FPS`** | 0.31 MP (`1.00×`) | `4:3` | ✅ **实测 `29.72 FPS` 满血零饱和**（`24.51 MB/s`） | **动态具身机器人 / 实时避障 / 玻璃防撞黄金配置** |
 | `320×240 @ 60 FPS` | 0.08 MP (`0.25×`) | `4:3` | ✅ 并发 | 高速运动监测与极低算力占用 |
 
 > **颗粒感来源诊断**：画面“颗粒粗”通常来自两层叠加——① `640×480` 像素合并/降采样带来的粗糙空间采样；② `8×8` 分块 CLAHE 过度放大暗部噪点及 2–4px DOE 主动散斑。
@@ -213,12 +213,12 @@ uv run orbbec-pro audio-doa --duration 2.0 --gain-db 24.0 --save-wav output/doa.
 - `arecord`：`32000 frames (2.000 s)`，CH0(FL) `peak=-30.79 dBFS / rms=-43.66 dBFS`，CH1(FR) `peak=-33.62 dBFS / rms=-45.52 dBFS`；
 - `GCC-PHAT` 符号约定：`CH0 = 左麦`, `CH1 = 右麦`，`tdoa_us = (t_left - t_right) × 1e6`。**正值角度 (`+deg`) 表示声音先到达右麦（声源位于右侧）**，负值表示左侧，双麦间距默认 `mic_spacing_m = 0.056 m`。
 
-### 2.6 Web 3D Studio 与 `systemd` 常驻守护进程部署（SSH 服务器）
+### 2.6 Web 4-Tab 工作台与 `systemd` 常驻守护进程部署（SSH 服务器）
 
-在无头 Linux/SSH 服务器上长期运行 WebGL 3D Studio，建议通过 `systemd` 托管 `orbbec-pro studio`。
+在无头 Linux/SSH 服务器上长期运行 WebGL 3D Studio，建议通过 `systemd` 托管 `orbbec-pro studio`。`v0.2.0` 起升级为 **4-Tab 工业级工作台**：`3D Studio` | `Embodied Robotics` | `Optical Physics` | `Silicon Limits`（完整说明与 6 个新增 CLI 命令见 [`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)）。
 
 #### Studio 界面关键功能与调优指南
-- **`IR Res` 与 `IR Filter` 高清红外热切换（v0.1.4）**：`IR Res` 支持实时切至原生 **`1280×1024 @ 30 FPS`**（`4.27×` 像素密度，与 Depth/RGB 并发）；`IR Filter` 提供 **`soft`**（16-bit 时域 EMA + `gamma=0.72` + JPEG Q88）、**`despeckle`**（开激光散斑滤除平滑夜视）与 **`speckle`**（CLAHE 原始散斑检视）三模式实时切换。
+- **`IR Res` 与 `IR Filter` 高清红外热切换**：切至 `640×480@30` 可保持 Depth+IR **`29.72 FPS`** 满帧并发；切至 `1280×1024` 可获 `4.27×` 细腻像素（会锁定共享 CMOS 至 **`7.35 FPS`**）；`IR Filter` 提供 **`soft`**、**`despeckle`** 与 **`speckle`** 三模式实时切换。
 - **`EN·中 / EN / 中文` 三态专业界面 + 悬停百科卡片（`#pro-tooltip`）+ 内置词典抽屉（`📖 词典`）**：默认 `EN·中` 保留标准英文术语并给出简明中文说明；鼠标悬停任意参数/按钮即可查看物理本质与本机调参范围，点击 `📖 词典` 支持即时搜索（完整离线版见 [`docs/TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md)）。
 - **`Density: 1x Full (~285k pts) / 2x / 3x` 点云密度热切换**：远程带宽受限或低配浏览器选 `2x` / `3x`；局域网桌面 GPU 选 `1x Full` 呈现最高约 285k–307k 个亚毫米级点。
 - **`Denoise` 保边多帧时域降噪（Temporal EMA）**：三角测距的深度噪声随距离呈平方放大（$\sigma_z \propto Z^2$），叠加 850nm DOE 散斑量化起伏会使单帧远距墙面出现颗粒闪烁。开启 `Denoise` 对静止区域进行多帧指数滑动平均，遇到深度突变（边缘/运动目标）时自动断开历史混合，兼顾平滑度与锐利轮廓。
@@ -415,7 +415,9 @@ with AstraProCamera(precision=DepthPrecision.MM_1) as cam, BodyGestureTracker3D(
 ## 4. 相关参考文档
 
 - 项目主页与架构概览：[`README.md`](../README.md)
-- 3D 结构光、红外光学与空间声学术语全解词典：[`docs/TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md)
+- 芯片底层寄存器、物理极限与具身选型白皮书（`v0.2.0`）：[`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)
+- 具身智能与五大跨界高阶光学应用工程指南（`v0.2.0`）：[`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)
+- 3D 结构光、红外光学、具身智能与硅片极限术语全解词典：[`docs/TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md)
 - 版本变更日志：[`CHANGELOG.md`](../CHANGELOG.md)
 - Linux 完整探测记录与描述符清单：[`drivers/linux/HARDWARE_PROBE.md`](../drivers/linux/HARDWARE_PROBE.md)
 - macOS 跨平台移植与补丁说明：[`drivers/macos/MACOS_ARCHITECTURE.md`](../drivers/macos/MACOS_ARCHITECTURE.md)

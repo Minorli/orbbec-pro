@@ -6,6 +6,28 @@
 
 ---
 
+## [v0.2.0] — 2026-12-27
+
+### Added
+- **真机硅片极限拷机与权威白皮书 [`docs/HARDWARE_LIMITS_BENCHMARK.md`](docs/HARDWARE_LIMITS_BENCHMARK.md)**（原始数据 [`docs/assets/hardware_limits_report.json`](docs/assets/hardware_limits_report.json)）：
+  - 直接读取 `PS1080` 内部光学常数：`LDDIS = 75.0 mm`、`DCRCDIS = 26.3 mm`、`ZPD = 130.0 mm`（8-byte IEEE-754 double）、`ZPPS = 0.11396667 mm/px`、`f_native = 1140.684 px` / `f_vga = 570.342 px`、`PARAM_COEFF = 4`、`CONST_SHIFT = 200`、`MAX_SHIFT = 2047`；确认 `OBCameraParams` EEPROM 未烧录及 FW `5.8.22 (RD108C-009)` 缺失温度/电流/LDP 遥测寄存器。
+  - 提取完整 2048 项 `S2D_TABLE (0x10801112)` 物理量程墙：`100µm` 模式 **`321.7 – 6489.1 mm`**（1012 项） vs `1mm` 模式 **`321.0 – 9851.0 mm`**（1030 项），并实证 $\Delta Z(Z) = Z^2 / 342{,}205.2\text{ mm}$（`1–5 m` 误差 `< 1%`）。
+  - 完成 6 模式 USB 2.0 (`05e3:0608`) 并发矩阵实测：发现 **`triple_vga_depth_rgb_ir640`** 以 **`24.511 MB/s`** 满血 `29.72 FPS` 锁步运行无饱和；揭示 **`triple_hd_depth_rgb_ir1280`** 的**共享单色 CMOS 时钟锁定定律**（Depth+IR 同步锁至 **`7.35 FPS`**）；用 MTF/FFT 证实 **`1280×1024@7.35` 静态深度**为 `true_higher_lateral_detail`（**`3.074×`** 拉普拉斯能量、**`1.688×`** 超 VGA 奈奎斯特能量）。
+  - 完成 48 帧 6 分桶精度包络线 $\sigma_z(Z)$ 测试与三级跳量化：16 帧超融合砍噪 `3.48×–4.67×`（`0.74m: 0.1125mm`、`1.03m: 0.1191mm`、`4.50m: 4.1353mm`），`30×30` 平面 ROI 底噪 **`0.11458 mm`**。
+- **具身智能与空间感知引擎 [`src/orbbec_pro/embodied_robotics.py`](src/orbbec_pro/embodied_robotics.py)**：
+  - `TabletopGraspPlanner3D`：向量化 RANSAC + 2 轮协方差支撑面拟合、`15 mm`/`4 mm` 高度悬崖聚簇、等密度 2D PCA/`minAreaRect` OBB 计量、双侧 `18 mm` 指槽防碰撞检查与 6-DoF 顶抓规划。
+  - `MobileNavigationEngine3D` + `build_vla_scene_graph()`：双模地面/通行带 `2.5D BEV` 占据地图（含悬空障碍 `BEV_OVERHANG_HAZARD`）、120 线虚拟 2D 激光雷达、车体宽度膨胀最优走廊、0-Lux 双麦声源射线 3D 锁定及 VLA/LLM 结构化世界状态 JSON 导出。
+- **跨界高阶光学物理引擎 [`src/orbbec_pro/advanced_optics.py`](src/orbbec_pro/advanced_optics.py)**：
+  - `MultiFrameMeshReconstructor3D`：在线 Welford 方差加权超融合（连续 `>= 3` 帧突变自动复位）、阶跃门控双边光度法线图与阶跃剔除 Wavefront `.OBJ` 导出。
+  - `OpticalMicroMotionVibrometer`：$O(1)$ 积分图自动 ROI、`15%..85%` 截尾均值、8× 零填充 Hann FFT 与短窗 BIC-GLS 正弦精修，支持全黑隔空呼吸波与机械微振检测。
+  - `CrossSpectralMaterialScanner`：`11×11` 椭圆核形态学开运算滤除细窄遮挡边影，检出透明玻璃/镜面防撞告警并融合 RGB + 850nm IR 区分黑衣染料/碳黑金属/生物绿植。
+- **应用工程指南 [`docs/EMBODIED_APPLICATIONS.md`](docs/EMBODIED_APPLICATIONS.md)**、**4-Tab 工业级 Web Workbench**（`3D Studio | Embodied Robotics | Optical Physics | Silicon Limits`）以及 **6 个新增 CLI 子命令**（`benchmark-limits`, `grasp-6dof`, `nav-bev`, `reconstruct-mesh`, `vibrometer`, `spectral-material`，总计 **14 个**子命令）。
+
+### Changed
+- 同步更新 [`README.md`](README.md)、[`docs/LINUX_PLAYBOOK.md`](docs/LINUX_PLAYBOOK.md) 与 [`docs/TERMINOLOGY_GUIDE.md`](docs/TERMINOLOGY_GUIDE.md)（新增第 6 节具身智能/高阶光学/硅片极限 6 项核心术语，总计 **44 项**）；修正早期关于 `1280×1024` IR 与 Depth 并发帧率的乐观表述，统一以真机拷机发现的**共享 CMOS 时钟锁定 (`7.35 FPS`)** 为准。
+
+---
+
 ## [v0.1.4] — 2026-12-27
 
 ### Added

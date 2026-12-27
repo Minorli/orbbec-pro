@@ -12,6 +12,7 @@
 3. [彩色图像与系统级驱动（UVC RGB & System Drivers）](#3-彩色图像与系统级驱动uvc-rgb--system-drivers)
 4. [双麦克风阵列与声源定位（Dual-Mic Array & Acoustic DOA）](#4-双麦克风阵列与声源定位dual-mic-array--acoustic-doa)
 5. [三维防伪活体与空间体感（3D Anti-Spoofing & Spatial Perception）](#5-三维防伪活体与空间体感3d-anti-spoofing--spatial-perception)
+6. [具身智能、跨界高阶光学与硅片极限（Embodied AI, Optics & Silicon Limits, `v0.2.0`）](#6-具身智能跨界高阶光学与硅片极限embodied-ai-optics--silicon-limits-v020)
 
 ---
 
@@ -88,9 +89,22 @@
 
 ---
 
+## 6. 具身智能、跨界高阶光学与硅片极限（Embodied AI, Optics & Silicon Limits, `v0.2.0`）
+
+| 英文术语与全称 | 一句话物理本质（人话解释） | 在本机上的实测数值 / 调参指南 |
+| --- | --- | --- |
+| **`S2D Lookup Table & ΔZ ∝ Z²`**<br>Shift-to-Depth LUT (`0x10801112`) | 芯片内部存着一张 2048 格的“视差→距离”死表，每一格跳的距离随目标距离的**平方**剧烈膨胀，物理上焊死了近距盲区和远距精度上限。 | 实测 [`hardware_limits_report.json`](assets/hardware_limits_report.json)：`100µm` 覆盖 **`321.7–6489.1 mm`**（1012 项），`1mm` 覆盖 **`321.0–9851.0 mm`**（1030 项）；步长遵循 $\Delta Z = Z^2 / 342{,}205.2\text{ mm}$（`1m: 2.95mm`, `3m: 26.45mm`）。 |
+| **`6-DoF Antipodal Grasp & OBB`**<br>Six-Degree-of-Freedom Grasp & Oriented Bounding Box | 不仅框出物体在哪（3 个平移 XYZ），还算出它歪了多少度（3 个旋转 RPY）和紧贴轮廓的最小斜盒子，让平行夹爪从最稳的短轴方向夹下去且不撞旁边东西。 | 实现于 [`TabletopGraspPlanner3D`](../src/orbbec_pro/embodied_robotics.py)：`4 mm` 等密度 PCA/minAreaRect OBB + 高度悬崖聚簇 + `16 mm` 开口余量 + 双侧 `18 mm` 指槽防碰撞验证。 |
+| **`2.5D BEV Costmap & Overhang Hazard`**<br>Bird's-Eye View Occupancy Grid & Overhang Hazard | 把 3D 点云拍扁成机器人视角的“上帝视角俯视停车地图”：标出能走的绿地、挡路的红障，以及**容易撞头的悬空桌面/门框（黄区）**。 | 实现于 [`MobileNavigationEngine3D`](../src/orbbec_pro/embodied_robotics.py)：默认 `160×160`（`25 mm`/格, `4 m` 量程）+ 120 线虚拟雷达 + `420 mm` 车体宽度膨胀走廊规划；并支持声源 DOA 射线 3D 锁定与 `build_vla_scene_graph()`。 |
+| **`Welford Variance-Weighted Fusion & Photometric Normals`**<br>Online Welford Depth Super-Fusion & Step-Culled Normals | 不用存下全部历史帧就能边读边算每颗像素的“平均深度+抖动方差”，同时遇到飞点自动踢出；算表面朝向法线时遇到深度断层自动“刹车”，导出的 `.OBJ` 网格绝不拉丝。 | 实现于 [`MultiFrameMeshReconstructor3D`](../src/orbbec_pro/advanced_optics.py)：16 帧超融合实测砍噪 **`3.5×–4.7×`**（`0.74m: 0.113mm`, `1.03m: 0.119mm`）；`max_edge_step_mm = 35.0 mm` 剔除假面片。 |
+| **`Spatial ROI √N Sub-mm Vibrometry`**<br>Patch-Averaged Non-Contact Optical Vibrometer | 单像素在 `1.2 m` 会跳几毫米，但把几百上千个像素（如胸腔/金属板）平均起来，随机抖动会按 $1/\sqrt{N}$ 坍缩成 `0.1 mm` 级，隔空在全黑里“看”出呼吸起伏和微振。 | 实现于 [`OpticalMicroMotionVibrometer`](../src/orbbec_pro/advanced_optics.py)：真机 `30×30` 平面 ROI 底噪实测 **`0.11458 mm`**；配合 `15%..85%` 截尾均值 + 8× 零填充 FFT + 短窗 BIC-GLS 精修输出 `RESPIRATION_BAND` / `MECHANICAL_VIBRATION`。 |
+| **`850nm Cross-Spectral Glass/Fabric Signature`**<br>RGB + 850nm NIR + Speckle-Dropout Material ID | 透明玻璃会让深度全掉成 `0`（机器人会撞上去），黑衣服肉眼一样黑但有的在 850nm 红外下亮得像白衣。结合 RGB + 850nm IR + 二维空洞形状，既能揪出“隐形玻璃”又能分辩材质。 | 实现于 [`CrossSpectralMaterialScanner`](../src/orbbec_pro/advanced_optics.py)：`11×11` 椭圆核开运算滤除细窄遮挡影后报警 `SPECULAR_OR_GLASS_HAZARD`；同时区分 `NIR_TRANSPARENT_DARK_DYE`（`nir_rgb_ratio > 2.2`）、`CARBON_IR_ABSORPTIVE_DARK` 与 `HIGH_NIR_BIO_OR_FOLIAGE`。 |
+
+---
+
 ## 附：Web Studio 里的三态术语与交互设计
 
-为了让“专业感”和“看得懂”同时拉满，Web 3D Studio 内置了三件套（详见 [README.md §3.2](../README.md#32-启动-threejs-webgl-实时-3d-工作室推荐-ssh--无头服务器)）：
+为了让“专业感”和“看得懂”同时拉满，Web 4-Tab Workbench（`3D Studio | Embodied Robotics | Optical Physics | Silicon Limits`）内置了三件套（详见 [README.md §3.2](../README.md#32-启动-4-tab-工业级-webgl-3d-工作台推荐-ssh--无头服务器)）：
 1. **右上角 `EN·中 / EN / 中文` 三态切换**：默认推荐 **`EN·中`（专业双语）**，保留行业英文缩写并附简明中文释义；可一键切纯 `EN`（论文/录屏模式）或纯 `中文`（演示模式）。
 2. **悬停硬件物理百科气泡（`#pro-tooltip`）**：鼠标悬停在任意指标/按钮上即可弹出该参数的物理本质、单位与本机调参建议，不污染主界面视觉密度。
 3. **内置可搜索词典抽屉（`📖 词典`）**：随时展开按中英文关键字即时检索，与本篇 [`TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md) 保持内容一致。
