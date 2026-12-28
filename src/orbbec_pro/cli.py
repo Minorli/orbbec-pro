@@ -968,6 +968,236 @@ def _cmd_spectral_material(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_deep_water_limits(args: argparse.Namespace) -> int:
+    from orbbec_pro.deep_water_torture import (
+        DEFAULT_DEEP_WATER_REPORT_PATH,
+        load_cached_deep_water_report,
+        run_deep_water_torture,
+    )
+
+    if args.run_live:
+        print("Running live Deep-Water Bare-Metal Torture Suite across 6 hardware frontiers...")
+        report = run_deep_water_torture(save_path=DEFAULT_DEEP_WATER_REPORT_PATH)
+    else:
+        report = load_cached_deep_water_report()
+        if report is None:
+            print(
+                f"Cached deep-water report not found at {DEFAULT_DEEP_WATER_REPORT_PATH}. "
+                "Re-run with --run-live to execute the bare-metal torture suite.",
+                file=sys.stderr,
+            )
+            return 1
+
+    if args.json:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return 0
+
+    e1 = report.get("exp1_sonix_xu_and_dim_fps") or {}
+    xu = e1.get("sonix_xu_readonly_audit") or {}
+    xu_sels = [k for k, v in (xu.get("selectors") or {}).items() if isinstance(v, dict) and v.get("present")]
+    e2 = report.get("exp2_laser_pipeline_latency_tdm") or {}
+    e2_sum = e2.get("summary") or {}
+    tdm = e2.get("two_camera_tdm_strobe_ceiling") or {}
+    e3 = report.get("exp3_hole_software_filter_torture") or {}
+    sf_cmp = (e3.get("software_filter") or {}).get("comparison_orig_vs_sf0") or {}
+    hf = e3.get("hole_filter") or {}
+    hf1_f = (hf.get("hole_filter_1_on") or {}).get("temporal_boundary_flicker_pixels")
+    hf0_f = (hf.get("hole_filter_0_off") or {}).get("temporal_boundary_flicker_pixels")
+    e4 = report.get("exp4_hdr_ir_gain_exposure_sweep") or {}
+    hdr3 = e4.get("optimal_3bracket_hdr") or {}
+    e5 = report.get("exp5_planar_radial_warp_and_grazing") or {}
+    warp = e5.get("planar_radial_warp") or {}
+    graz = e5.get("grazing_incidence_curve") or {}
+    e6 = report.get("exp6_alsa_crosstalk_xhci_overrun") or {}
+    e6_load = (e6.get("usb_max_load_37mbps") or {}).get("concurrent_video_load") or {}
+    e6_delta = e6.get("delta_load_vs_idle") or {}
+
+    print("=== Orbbec Astra Pro Deep-Water Bare-Metal Torture Limits ===")
+    print(
+        f"Schema / Time  : v{report.get('schema_version')} | "
+        f"Generated={report.get('generated_at_utc')} | Duration={report.get('total_duration_s')}s"
+    )
+    print(
+        f"1. Sonix XU    : UnitID={xu.get('unit_id')} {xu.get('guid')} | "
+        f"Active Selectors={xu_sels} | Writes={xu.get('write_queries_issued', 0)}"
+    )
+    print(
+        f"2. Laser / TDM : Recovery={e2_sum.get('command_to_speckle_recovery_mean_ms')} ms "
+        f"({e2_sum.get('buffered_frames_before_effect_mean')} buffered frames) | "
+        f"2-Cam Strict TDM={tdm.get('strict_zero_overlap_per_camera_hz')} Hz/cam"
+    )
+    print(
+        f"3. Filters     : SOFTWARE_FILTER=2 flying-px reduction={sf_cmp.get('edge_flying_pixel_reduction_pct')}% | "
+        f"HOLE_FILTER flicker {hf1_f} -> {hf0_f} px"
+    )
+    print(
+        f"4. 7-Bit & HDR : IR_GAIN>128 blackout cliff={e4.get('gain_192_cmos_blackout_cliff_detected')} | "
+        f"3-Bracket HDR +{hdr3.get('new_pixels_recovered_by_3bracket')} px "
+        f"(-{hdr3.get('relative_hole_reduction_pct')}% holes, +{hdr3.get('absolute_coverage_gain_pct_pts')} pp)"
+    )
+    print(
+        f"5. Geometry    : Wall Planarity RMS={warp.get('global_plane_rms_mm')} mm @ "
+        f"{warp.get('plane_mean_depth_mm')} mm (radial warp={warp.get('center_to_edge_warp_mm')} mm) | "
+        f"Max Grazing={graz.get('max_usable_grazing_angle_deg')} deg"
+    )
+    print(
+        f"6. Max-Load Mic: {e6_load.get('estimated_aggregate_usb_mbps')} MB/s | "
+        f"Zero Dropouts={e6_delta.get('zero_dropouts_under_load')} | Verdict={e6_delta.get('verdict')}"
+    )
+    return 0
+
+
+def _cmd_hdr_depth(args: argparse.Namespace) -> int:
+    import cv2
+    from orbbec_pro.embodied_advanced_apps import HDRDepthFusionEngine
+    from orbbec_pro.hal import AstraProCamera
+
+    engine = HDRDepthFusionEngine()
+    with AstraProCamera(precision=DepthPrecision.UM_100, enable_depth=True, enable_rgb=False, enable_ir=True) as cam:
+        nominal_bundle = None
+        for _ in range(3):
+            nominal_bundle = cam.read_synced()
+        assert nominal_bundle is not None
+        hdr_res, _synthesized = engine.capture_live_hdr_burst(cam)
+
+    hud = engine.render_hdr_hud(nominal_bundle.depth, hdr_res)
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(out_path), hud)
+
+    if args.json:
+        payload = {
+            "brackets_fused": int(hdr_res.brackets_fused),
+            "single_nominal_valid_ratio": round(float(hdr_res.single_nominal_valid_ratio), 5),
+            "hdr_fused_valid_ratio": round(float(hdr_res.hdr_fused_valid_ratio), 5),
+            "coverage_gain_pct": round(float(hdr_res.coverage_gain_pct), 3),
+            "flying_pixels_purged": int(hdr_res.flying_pixels_purged),
+            "recovered_dark_or_far_pixels": int(hdr_res.recovered_dark_or_far_pixels),
+            "recovered_bright_close_pixels": int(hdr_res.recovered_bright_close_pixels),
+            "processing_ms": round(float(hdr_res.processing_ms), 2),
+            "output_image": str(out_path),
+        }
+        print(json.dumps(payload, indent=2))
+    else:
+        print("=== 3-Bracket Structured-Light HDR Depth & Flying-Pixel Purifier ===")
+        print(
+            f"  Valid Coverage : Nominal {hdr_res.single_nominal_valid_ratio * 100:.1f}% -> "
+            f"HDR {hdr_res.hdr_fused_valid_ratio * 100:.1f}% ({hdr_res.coverage_gain_pct:+.2f} pp)"
+        )
+        print(f"  Flying Purged  : {hdr_res.flying_pixels_purged:,} px")
+        print(
+            f"  Recovered Px   : Dark/Far +{hdr_res.recovered_dark_or_far_pixels:,} | "
+            f"Bright/Close +{hdr_res.recovered_bright_close_pixels:,}"
+        )
+        print(f"  Latency / Out  : {hdr_res.processing_ms:.1f} ms | {out_path}")
+    return 0
+
+
+def _cmd_safety_fence(args: argparse.Namespace) -> int:
+    import cv2
+    from orbbec_pro.embodied_advanced_apps import VolumetricSafetyFence3D
+    from orbbec_pro.hal import AstraProCamera
+
+    n_frames = max(2, int(args.frames))
+    depth_frames = []
+    last_bundle = None
+    with AstraProCamera(precision=DepthPrecision.UM_100, enable_depth=True, enable_rgb=True) as cam:
+        for _ in range(3):
+            cam.read_synced()
+        for _ in range(n_frames):
+            last_bundle = cam.read_synced()
+            depth_frames.append(last_bundle.depth)
+    assert last_bundle is not None
+
+    fence = VolumetricSafetyFence3D(
+        estop_distance_mm=float(args.estop_mm),
+        warning_distance_mm=float(args.warn_mm),
+    )
+    status = fence.evaluate_sequence(depth_frames)
+    hud = fence.render_safety_hud(last_bundle, status)
+
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(out_path), hud)
+
+    if args.json:
+        payload = _to_jsonable(status)
+        payload["frames_evaluated"] = n_frames
+        payload["estop_distance_mm"] = float(args.estop_mm)
+        payload["warning_distance_mm"] = float(args.warn_mm)
+        payload["output_image"] = str(out_path)
+        print(json.dumps(payload, indent=2))
+    else:
+        ttc_str = f"{status.ttc_sec:.2f} s" if status.ttc_sec is not None else "N/A"
+        near_str = f"{status.nearest_intruder_mm:.1f} mm" if status.nearest_intruder_mm is not None else "NONE"
+        print(
+            f"=== ISO/TS 15066 3D Safety Light-Curtain "
+            f"(E-STOP<={args.estop_mm:.0f}mm, WARN<={args.warn_mm:.0f}mm) ==="
+        )
+        print(f"  Zone State     : {status.zone_state}")
+        print(f"  Speed Override : {status.speed_override_scale * 100:.1f}%")
+        print(f"  Nearest Object : {near_str} ({status.intruder_point_count} pts)")
+        print(f"  Closing Speed  : {status.closing_speed_mm_s:.1f} mm/s | TTC: {ttc_str}")
+        if status.velocity_xyz_mm_s is not None:
+            vx, vy, vz = status.velocity_xyz_mm_s
+            print(f"  Velocity XYZ   : ({vx:+.1f}, {vy:+.1f}, {vz:+.1f}) mm/s")
+        print(f"  Saved HUD PNG  : {out_path}")
+    return 0
+
+
+def _cmd_metrology_qa(args: argparse.Namespace) -> int:
+    import cv2
+    from orbbec_pro.embodied_advanced_apps import VolumetricMetrologyInspector3D
+    from orbbec_pro.hal import AstraProCamera
+
+    with AstraProCamera(precision=DepthPrecision.UM_100, enable_depth=True, enable_rgb=True) as cam:
+        bundle = None
+        for _ in range(5):
+            bundle = cam.read_synced()
+        assert bundle is not None
+
+    inspector = VolumetricMetrologyInspector3D()
+    res = inspector.inspect(bundle, defect_thresh_mm=float(args.defect_mm))
+    hud = inspector.render_metrology_hud(bundle, res)
+
+    out_path = Path(args.out)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(out_path), hud)
+
+    if args.json:
+        payload = _to_jsonable(res)
+        payload["defect_thresh_mm"] = float(args.defect_mm)
+        payload["output_image"] = str(out_path)
+        print(json.dumps(payload, indent=2))
+    else:
+        print(f"=== 3D Riemann Volume Cubing & Surface Flatness QA (defect>={args.defect_mm:.1f}mm) ===")
+        if res.planarity is not None:
+            p = res.planarity
+            print(
+                f"  Surface Grade  : {p.qa_grade} (ISO={'PASS' if p.iso_pass else 'FAIL'}) | "
+                f"RMS={p.flatness_rms_mm:.2f} mm | P-V={p.peak_to_valley_mm:.2f} mm"
+            )
+            print(
+                f"  Bulge / Dent   : max +{p.max_bulge_mm:.2f} / -{p.max_dent_mm:.2f} mm | "
+                f"Defects: {p.bulge_defect_count} bulge, {p.dent_defect_count} dent"
+            )
+        else:
+            print("  Surface Grade  : NO REFERENCE PLANE DETECTED")
+        print(f"  Total Volume   : {res.total_integrated_volume_cm3:.1f} cm^3 ({len(res.items)} item(s))")
+        if res.items:
+            print(f"  {'ID':>3s} {'OBB LxWxH (mm)':<18s} {'True Vol(cm3)':>14s} {'Fill%':>7s} {'DimWt(kg)':>10s}")
+            print("  " + "-" * 58)
+            for item in res.items:
+                l_mm, w_mm, h_mm = item.obb_lwh_mm
+                print(
+                    f"  {item.item_id:3d} {f'{l_mm:.0f}x{w_mm:.0f}x{h_mm:.0f}':<18s} "
+                    f"{item.integrated_volume_cm3:14.1f} {item.fill_factor * 100:6.1f}% "
+                    f"{item.shipping_dim_weight_kg:10.3f}"
+                )
+        print(f"  Saved HUD PNG  : {out_path}")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Build the top-level CLI argument parser."""
     parser = argparse.ArgumentParser(
@@ -1060,6 +1290,32 @@ def build_parser() -> argparse.ArgumentParser:
     p_sm.add_argument("--out", default="output/spectral_material.png", help="Output material overlay PNG path")
     p_sm.add_argument("--json", action="store_true", help="Output spectral material analysis as JSON")
     p_sm.set_defaults(func=_cmd_spectral_material)
+
+    p_dw = sub.add_parser("deep-water-limits", help="Inspect cached Deep-Water bare-metal torture limits or run live sweep")
+    dw_mode = p_dw.add_mutually_exclusive_group()
+    dw_mode.add_argument("--cached", action="store_true", help="Load cached deep_water_limits_report.json (default)")
+    dw_mode.add_argument("--run-live", action="store_true", help="Execute live 6-frontier deep-water torture suite")
+    p_dw.add_argument("--json", action="store_true", help="Output full deep-water limits report as JSON")
+    p_dw.set_defaults(func=_cmd_deep_water_limits)
+
+    p_hdr = sub.add_parser("hdr-depth", help="Capture 3-bracket HDR structured-light depth & purge silhouette flying pixels")
+    p_hdr.add_argument("--out", default="output/hdr_depth.png", help="Output HDR comparison HUD PNG path")
+    p_hdr.add_argument("--json", action="store_true", help="Output HDR depth telemetry as JSON")
+    p_hdr.set_defaults(func=_cmd_hdr_depth)
+
+    p_sf = sub.add_parser("safety-fence", help="Run ISO/TS 15066 3D volumetric safety light-curtain & TTC guard")
+    p_sf.add_argument("--frames", type=int, default=8, help="Number of rapid depth frames to evaluate (default: 8)")
+    p_sf.add_argument("--estop-mm", type=float, default=650.0, help="Critical E-STOP distance in mm (default: 650.0)")
+    p_sf.add_argument("--warn-mm", type=float, default=1300.0, help="Warning slowdown distance in mm (default: 1300.0)")
+    p_sf.add_argument("--out", default="output/safety_fence.png", help="Output safety HUD PNG path")
+    p_sf.add_argument("--json", action="store_true", help="Output safety status as JSON")
+    p_sf.set_defaults(func=_cmd_safety_fence)
+
+    p_mq = sub.add_parser("metrology-qa", help="Run 3D Riemann solid volume cubing & sub-mm surface flatness defect QA")
+    p_mq.add_argument("--defect-mm", type=float, default=5.0, help="Localized bulge/dent defect threshold in mm (default: 5.0)")
+    p_mq.add_argument("--out", default="output/metrology_qa.png", help="Output metrology HUD PNG path")
+    p_mq.add_argument("--json", action="store_true", help="Output metrology QA result as JSON")
+    p_mq.set_defaults(func=_cmd_metrology_qa)
 
     return parser
 

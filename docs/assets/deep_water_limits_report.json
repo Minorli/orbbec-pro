@@ -1,0 +1,1771 @@
+{
+  "schema_version": "1.0.0",
+  "generated_at_utc": "2026-12-28T02:25:55.275725+00:00",
+  "total_duration_s": 32.24,
+  "platform": "linux",
+  "exp1_sonix_xu_and_dim_fps": {
+    "sonix_xu_readonly_audit": {
+      "device": "/dev/orbbec-rgb-0",
+      "unit_id": 3,
+      "guid": "{28f03370-6311-4a2e-ba2c-6890eb334016}",
+      "ioctl_code_hex": "0xc0107521",
+      "struct_size_bytes": 16,
+      "strictly_read_only": true,
+      "write_queries_issued": 0,
+      "selectors": {
+        "1": {
+          "selector": 1,
+          "hint": "ASIC register access (SN9C29x internal register R/W)",
+          "present": true,
+          "length_bytes": 4,
+          "info": {
+            "raw_byte": 3,
+            "raw_hex": "0x03",
+            "supports_get": true,
+            "supports_set": true,
+            "disabled_by_auto": false,
+            "autoupdate": false,
+            "asynchronous": false,
+            "reserved_high_bits": 0
+          },
+          "values": {
+            "GET_CUR": {
+              "hex": "02 00 01 00",
+              "bytes": [
+                2,
+                0,
+                1,
+                0
+              ]
+            },
+            "GET_DEF": {
+              "hex": "03 00 00 00",
+              "bytes": [
+                3,
+                0,
+                0,
+                0
+              ]
+            },
+            "GET_MIN": {
+              "hex": "00 00 00 00",
+              "bytes": [
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "GET_MAX": {
+              "hex": "ff ff ff ff",
+              "bytes": [
+                255,
+                255,
+                255,
+                255
+              ]
+            },
+            "GET_RES": {
+              "hex": "01 00 00 00",
+              "bytes": [
+                1,
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          "errors": {}
+        },
+        "2": {
+          "selector": 2,
+          "hint": "I2C / CMOS sensor register access",
+          "present": true,
+          "length_bytes": 8,
+          "info": {
+            "raw_byte": 3,
+            "raw_hex": "0x03",
+            "supports_get": true,
+            "supports_set": true,
+            "disabled_by_auto": false,
+            "autoupdate": false,
+            "asynchronous": false,
+            "reserved_high_bits": 0
+          },
+          "values": {
+            "GET_CUR": {
+              "hex": "30 00 d1 d1 15 16 05 00",
+              "bytes": [
+                48,
+                0,
+                209,
+                209,
+                21,
+                22,
+                5,
+                0
+              ]
+            },
+            "GET_DEF": {
+              "hex": "30 00 d1 d1 15 16 05 00",
+              "bytes": [
+                48,
+                0,
+                209,
+                209,
+                21,
+                22,
+                5,
+                0
+              ]
+            },
+            "GET_MIN": {
+              "hex": "00 00 00 00 00 00 00 00",
+              "bytes": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "GET_MAX": {
+              "hex": "ff ff ff ff ff ff ff ff",
+              "bytes": [
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255
+              ]
+            },
+            "GET_RES": {
+              "hex": "01 00 00 00 00 00 00 00",
+              "bytes": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          "errors": {}
+        },
+        "3": {
+          "selector": 3,
+          "hint": "SPI serial flash access (READ-ONLY AUDITED; NEVER WRITTEN)",
+          "present": true,
+          "length_bytes": 11,
+          "info": {
+            "raw_byte": 3,
+            "raw_hex": "0x03",
+            "supports_get": true,
+            "supports_set": true,
+            "disabled_by_auto": false,
+            "autoupdate": false,
+            "asynchronous": false,
+            "reserved_high_bits": 0
+          },
+          "values": {
+            "GET_CUR": {
+              "hex": "00 00 00 00 00 00 00 00 00 00 00",
+              "bytes": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "GET_DEF": {
+              "hex": "00 00 00 00 00 00 00 00 00 00 00",
+              "bytes": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "GET_MIN": {
+              "hex": "00 00 00 00 00 00 00 00 00 00 00",
+              "bytes": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "GET_MAX": {
+              "hex": "ff ff ff ff ff ff ff ff ff ff ff",
+              "bytes": [
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255
+              ]
+            },
+            "GET_RES": {
+              "hex": "01 00 00 00 00 00 00 00 00 00 00",
+              "bytes": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          "errors": {}
+        },
+        "4": {
+          "selector": 4,
+          "hint": "EEPROM / GPIO / vendor extended control",
+          "present": true,
+          "length_bytes": 11,
+          "info": {
+            "raw_byte": 3,
+            "raw_hex": "0x03",
+            "supports_get": true,
+            "supports_set": true,
+            "disabled_by_auto": false,
+            "autoupdate": false,
+            "asynchronous": false,
+            "reserved_high_bits": 0
+          },
+          "values": {
+            "GET_CUR": {
+              "hex": "00 00 00 00 00 00 00 00 00 00 00",
+              "bytes": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "GET_DEF": {
+              "hex": "00 00 00 00 00 00 00 00 00 00 00",
+              "bytes": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "GET_MIN": {
+              "hex": "00 00 00 00 00 00 00 00 00 00 00",
+              "bytes": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "GET_MAX": {
+              "hex": "ff ff ff ff ff ff ff ff ff ff ff",
+              "bytes": [
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255
+              ]
+            },
+            "GET_RES": {
+              "hex": "01 00 00 00 00 00 00 00 00 00 00",
+              "bytes": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          "errors": {}
+        },
+        "5": {
+          "selector": 5,
+          "hint": "Firmware / extended ISP parameter block",
+          "present": true,
+          "length_bytes": 11,
+          "info": {
+            "raw_byte": 3,
+            "raw_hex": "0x03",
+            "supports_get": true,
+            "supports_set": true,
+            "disabled_by_auto": false,
+            "autoupdate": false,
+            "asynchronous": false,
+            "reserved_high_bits": 0
+          },
+          "values": {
+            "GET_CUR": {
+              "hex": "39 04 01 00 00 00 00 00 00 00 00",
+              "bytes": [
+                57,
+                4,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "GET_DEF": {
+              "hex": "39 04 01 00 00 00 00 00 00 00 00",
+              "bytes": [
+                57,
+                4,
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "GET_MIN": {
+              "hex": "00 00 00 00 00 00 00 00 00 00 00",
+              "bytes": [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "GET_MAX": {
+              "hex": "ff ff ff ff ff ff ff ff ff ff ff",
+              "bytes": [
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255,
+                255
+              ]
+            },
+            "GET_RES": {
+              "hex": "01 00 00 00 00 00 00 00 00 00 00",
+              "bytes": [
+                1,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          "errors": {}
+        },
+        "6": {
+          "selector": 6,
+          "hint": "Unmapped / vendor reserved",
+          "present": false,
+          "length_bytes": null,
+          "info": null,
+          "values": {},
+          "errors": {
+            "GET_LEN": "errno=2 (No such file or directory)"
+          }
+        },
+        "7": {
+          "selector": 7,
+          "hint": "Unmapped / vendor reserved",
+          "present": false,
+          "length_bytes": null,
+          "info": null,
+          "values": {},
+          "errors": {
+            "GET_LEN": "errno=2 (No such file or directory)"
+          }
+        },
+        "8": {
+          "selector": 8,
+          "hint": "Unmapped / vendor reserved",
+          "present": false,
+          "length_bytes": null,
+          "info": null,
+          "values": {},
+          "errors": {
+            "GET_LEN": "errno=2 (No such file or directory)"
+          }
+        }
+      }
+    },
+    "dim_light_720p_fps_unlock": {
+      "device": "/dev/orbbec-rgb-0",
+      "requested_mode": "1280x720@30 MJPG",
+      "original_backlight_compensation": 1,
+      "final_backlight_compensation_state": 1,
+      "unlocked_30fps_at_blc0": false,
+      "fps_blc0_vs_blc1_ratio": 1.0,
+      "vidioc_g_parm_before": "Streaming Parameters Video Capture:\n\tCapabilities     : timeperframe\n\tFrames per second: 30.000 (30/1)\n\tRead buffers     : 0",
+      "vidioc_g_parm_after_set30": "Streaming Parameters Video Capture:\n\tCapabilities     : timeperframe\n\tFrames per second: 30.000 (30/1)\n\tRead buffers     : 0",
+      "v4l2_ctrls_menus": "User Controls\n\n                     brightness 0x00980900 (int)    : min=-64 max=64 step=1 default=0 value=0 flags=has-min-max\n                       contrast 0x00980901 (int)    : min=0 max=95 step=1 default=32 value=32 flags=has-min-max\n                     saturation 0x00980902 (int)    : min=0 max=128 step=1 default=110 value=110 flags=has-min-max\n                            hue 0x00980903 (int)    : min=-2000 max=2000 step=1 default=0 value=0 flags=has-min-max\n        white_balance_automatic 0x0098090c (bool)   : default=1 value=1\n                          gamma 0x00980910 (int)    : min=100 max=300 step=1 default=100 value=100 flags=has-min-max\n           power_line_frequency 0x00980918 (menu)   : min=0 max=2 default=1 value=1 (50 Hz)\n\t\t\t\t0: Disabled\n\t\t\t\t1: 50 Hz\n\t\t\t\t2: 60 Hz\n      white_balance_temperature 0x0098091a (int)    : min=2800 max=6500 step=1 default=4600 value=4600 flags=inactive, has-min-max\n                      sharpness 0x0098091b (int)    : min=1 max=7 step=1 default=2 value=2 flags=has-min-max\n         backlight_compensation 0x0098091c (int)    : min=0 max=3 step=1 default=1 value=1 flags=has-min-max",
+      "backlight_compensation_sweep": {
+        "0": {
+          "backlight_compensation": 0,
+          "v4l2_set_ok": true,
+          "actual_resolution": [
+            1280,
+            720
+          ],
+          "actual_fourcc": "MJPG",
+          "brightness_mean_luma": 35.0,
+          "brightness_p95_luma": 127.32,
+          "frames_captured": 25,
+          "duration_s": 1.5933,
+          "actual_fps": 15.063,
+          "interval_p50_ms": 66.737,
+          "interval_p95_ms": 77.185,
+          "interval_std_ms": 7.814,
+          "interval_min_ms": 52.417,
+          "interval_max_ms": 79.044
+        },
+        "1": {
+          "backlight_compensation": 1,
+          "v4l2_set_ok": true,
+          "actual_resolution": [
+            1280,
+            720
+          ],
+          "actual_fourcc": "MJPG",
+          "brightness_mean_luma": 82.87,
+          "brightness_p95_luma": 235.92,
+          "frames_captured": 25,
+          "duration_s": 1.5923,
+          "actual_fps": 15.072,
+          "interval_p50_ms": 68.066,
+          "interval_p95_ms": 76.434,
+          "interval_std_ms": 8.022,
+          "interval_min_ms": 52.381,
+          "interval_max_ms": 79.711
+        },
+        "2": {
+          "backlight_compensation": 2,
+          "v4l2_set_ok": true,
+          "actual_resolution": [
+            1280,
+            720
+          ],
+          "actual_fourcc": "MJPG",
+          "brightness_mean_luma": 74.33,
+          "brightness_p95_luma": 216.72,
+          "frames_captured": 25,
+          "duration_s": 1.5923,
+          "actual_fps": 15.073,
+          "interval_p50_ms": 67.581,
+          "interval_p95_ms": 72.829,
+          "interval_std_ms": 5.724,
+          "interval_min_ms": 51.335,
+          "interval_max_ms": 77.921
+        },
+        "3": {
+          "backlight_compensation": 3,
+          "v4l2_set_ok": true,
+          "actual_resolution": [
+            1280,
+            720
+          ],
+          "actual_fourcc": "MJPG",
+          "brightness_mean_luma": 74.26,
+          "brightness_p95_luma": 216.24,
+          "frames_captured": 25,
+          "duration_s": 1.4943,
+          "actual_fps": 16.061,
+          "interval_p50_ms": 64.662,
+          "interval_p95_ms": 79.949,
+          "interval_std_ms": 13.709,
+          "interval_min_ms": 32.326,
+          "interval_max_ms": 80.897
+        }
+      }
+    }
+  },
+  "exp2_laser_pipeline_latency_tdm": {
+    "ir_mode": "640x480@30 GRAY16",
+    "cycles_executed": 4,
+    "baseline_lapE_on": 142.728,
+    "passive_ambient_lapE_floor": 25.354,
+    "dark_threshold_lapE": 42.96,
+    "recovery_threshold_lapE": 113.384,
+    "detection_criterion": "excess_speckle_ratio = (lapE - passive_floor) / (lapE_on - passive_floor); dark < 0.15, recovery > 0.75 (ambient room NIR floor calibrated prior to sweep)",
+    "firmware_watchdog_note": "MX400 firmware v5.8.22 auto-reignites the laser ~130 ms (~4 frames) after LASER_EN=0 unless LASER_EN=0 is periodically re-asserted during extended OFF dwell.",
+    "summary": {
+      "usb_off_write_mean_ms": 0.637,
+      "usb_on_write_mean_ms": 0.418,
+      "command_to_dark_photon_mean_ms": 97.016,
+      "command_to_dark_photon_min_ms": 60.568,
+      "command_to_dark_photon_max_ms": 193.908,
+      "buffered_frames_before_effect_mean": 2.0,
+      "command_to_speckle_recovery_mean_ms": 67.434,
+      "command_to_speckle_recovery_min_ms": 66.262,
+      "command_to_speckle_recovery_max_ms": 68.685,
+      "frames_to_recovery_mean": 2.0
+    },
+    "two_camera_tdm_strobe_ceiling": {
+      "valid": true,
+      "frame_period_ms": 33.333,
+      "safety_guard_ms": 5.0,
+      "mean_command_to_dark_ms": 97.016,
+      "max_command_to_dark_ms": 193.908,
+      "mean_command_to_recovery_ms": 67.434,
+      "max_command_to_recovery_ms": 68.685,
+      "strict_zero_overlap_mean_cycle_ms": 338.9,
+      "strict_zero_overlap_per_camera_hz": 2.951,
+      "conservative_worst_case_cycle_ms": 601.85,
+      "conservative_per_camera_hz": 1.662,
+      "pipelined_staggered_cycle_ms": 464.48,
+      "pipelined_per_camera_hz": 2.153
+    },
+    "cycles": [
+      {
+        "cycle": 1,
+        "cycle_baseline_lapE_on": 144.086,
+        "usb_off_control_write_ms": 0.707,
+        "command_to_dark_photon_ms": 66.717,
+        "buffered_frames_before_effect": 1,
+        "usb_on_control_write_ms": 0.502,
+        "command_to_speckle_recovery_ms": 66.262,
+        "frames_to_recovery": 2,
+        "stale_dark_frames_before_recovery": 1,
+        "off_transition_trace": [
+          {
+            "seq": 0,
+            "elapsed_ms": 31.617,
+            "device_timestamp_us": 1080552,
+            "frame_index": 33,
+            "lapE": 104.298,
+            "lapE_ratio": 0.7239,
+            "excess_speckle_ratio": 0.6649
+          },
+          {
+            "seq": 1,
+            "elapsed_ms": 66.717,
+            "device_timestamp_us": 1115608,
+            "frame_index": 34,
+            "lapE": 25.839,
+            "lapE_ratio": 0.1793,
+            "excess_speckle_ratio": 0.0041
+          },
+          {
+            "seq": 2,
+            "elapsed_ms": 101.785,
+            "device_timestamp_us": 1150634,
+            "frame_index": 35,
+            "lapE": 24.869,
+            "lapE_ratio": 0.1726,
+            "excess_speckle_ratio": 0.0
+          },
+          {
+            "seq": 3,
+            "elapsed_ms": 130.369,
+            "device_timestamp_us": 1179296,
+            "frame_index": 36,
+            "lapE": 24.816,
+            "lapE_ratio": 0.1722,
+            "excess_speckle_ratio": 0.0
+          }
+        ],
+        "on_transition_trace": [
+          {
+            "seq": 0,
+            "elapsed_ms": 31.299,
+            "device_timestamp_us": 1214139,
+            "frame_index": 37,
+            "lapE": 67.885,
+            "lapE_ratio": 0.4711,
+            "excess_speckle_ratio": 0.3582
+          },
+          {
+            "seq": 1,
+            "elapsed_ms": 66.262,
+            "device_timestamp_us": 1249056,
+            "frame_index": 38,
+            "lapE": 143.122,
+            "lapE_ratio": 0.9933,
+            "excess_speckle_ratio": 0.9919
+          },
+          {
+            "seq": 2,
+            "elapsed_ms": 101.282,
+            "device_timestamp_us": 1284127,
+            "frame_index": 39,
+            "lapE": 143.934,
+            "lapE_ratio": 0.9989,
+            "excess_speckle_ratio": 0.9987
+          },
+          {
+            "seq": 3,
+            "elapsed_ms": 136.276,
+            "device_timestamp_us": 1319095,
+            "frame_index": 40,
+            "lapE": 140.948,
+            "lapE_ratio": 0.9782,
+            "excess_speckle_ratio": 0.9736
+          }
+        ]
+      },
+      {
+        "cycle": 2,
+        "cycle_baseline_lapE_on": 142.867,
+        "usb_off_control_write_ms": 0.524,
+        "command_to_dark_photon_ms": 66.87,
+        "buffered_frames_before_effect": 1,
+        "usb_on_control_write_ms": 0.316,
+        "command_to_speckle_recovery_ms": 68.451,
+        "frames_to_recovery": 2,
+        "stale_dark_frames_before_recovery": 1,
+        "off_transition_trace": [
+          {
+            "seq": 0,
+            "elapsed_ms": 32.016,
+            "device_timestamp_us": 1452588,
+            "frame_index": 44,
+            "lapE": 107.444,
+            "lapE_ratio": 0.7521,
+            "excess_speckle_ratio": 0.6986
+          },
+          {
+            "seq": 1,
+            "elapsed_ms": 66.87,
+            "device_timestamp_us": 1487491,
+            "frame_index": 45,
+            "lapE": 26.179,
+            "lapE_ratio": 0.1832,
+            "excess_speckle_ratio": 0.007
+          },
+          {
+            "seq": 2,
+            "elapsed_ms": 95.494,
+            "device_timestamp_us": 1516074,
+            "frame_index": 46,
+            "lapE": 24.812,
+            "lapE_ratio": 0.1737,
+            "excess_speckle_ratio": 0.0
+          },
+          {
+            "seq": 3,
+            "elapsed_ms": 129.966,
+            "device_timestamp_us": 1550812,
+            "frame_index": 47,
+            "lapE": 24.846,
+            "lapE_ratio": 0.1739,
+            "excess_speckle_ratio": 0.0
+          }
+        ],
+        "on_transition_trace": [
+          {
+            "seq": 0,
+            "elapsed_ms": 33.39,
+            "device_timestamp_us": 1585843,
+            "frame_index": 48,
+            "lapE": 72.62,
+            "lapE_ratio": 0.5083,
+            "excess_speckle_ratio": 0.4022
+          },
+          {
+            "seq": 1,
+            "elapsed_ms": 68.451,
+            "device_timestamp_us": 1620911,
+            "frame_index": 49,
+            "lapE": 143.639,
+            "lapE_ratio": 1.0054,
+            "excess_speckle_ratio": 1.0066
+          },
+          {
+            "seq": 2,
+            "elapsed_ms": 103.777,
+            "device_timestamp_us": 1655923,
+            "frame_index": 50,
+            "lapE": 144.38,
+            "lapE_ratio": 1.0106,
+            "excess_speckle_ratio": 1.0129
+          },
+          {
+            "seq": 3,
+            "elapsed_ms": 132.344,
+            "device_timestamp_us": 1684537,
+            "frame_index": 51,
+            "lapE": 140.809,
+            "lapE_ratio": 0.9856,
+            "excess_speckle_ratio": 0.9825
+          }
+        ]
+      },
+      {
+        "cycle": 3,
+        "cycle_baseline_lapE_on": 142.414,
+        "usb_off_control_write_ms": 0.664,
+        "command_to_dark_photon_ms": 60.568,
+        "buffered_frames_before_effect": 1,
+        "usb_on_control_write_ms": 0.632,
+        "command_to_speckle_recovery_ms": 66.337,
+        "frames_to_recovery": 2,
+        "stale_dark_frames_before_recovery": 1,
+        "off_transition_trace": [
+          {
+            "seq": 0,
+            "elapsed_ms": 31.875,
+            "device_timestamp_us": 1824398,
+            "frame_index": 55,
+            "lapE": 110.719,
+            "lapE_ratio": 0.7774,
+            "excess_speckle_ratio": 0.7292
+          },
+          {
+            "seq": 1,
+            "elapsed_ms": 60.568,
+            "device_timestamp_us": 1853041,
+            "frame_index": 56,
+            "lapE": 26.803,
+            "lapE_ratio": 0.1882,
+            "excess_speckle_ratio": 0.0124
+          },
+          {
+            "seq": 2,
+            "elapsed_ms": 95.411,
+            "device_timestamp_us": 1887913,
+            "frame_index": 57,
+            "lapE": 24.853,
+            "lapE_ratio": 0.1745,
+            "excess_speckle_ratio": 0.0
+          },
+          {
+            "seq": 3,
+            "elapsed_ms": 130.311,
+            "device_timestamp_us": 1922829,
+            "frame_index": 58,
+            "lapE": 24.796,
+            "lapE_ratio": 0.1741,
+            "excess_speckle_ratio": 0.0
+          }
+        ],
+        "on_transition_trace": [
+          {
+            "seq": 0,
+            "elapsed_ms": 31.517,
+            "device_timestamp_us": 1957931,
+            "frame_index": 59,
+            "lapE": 59.444,
+            "lapE_ratio": 0.4174,
+            "excess_speckle_ratio": 0.2912
+          },
+          {
+            "seq": 1,
+            "elapsed_ms": 66.337,
+            "device_timestamp_us": 1992807,
+            "frame_index": 60,
+            "lapE": 141.65,
+            "lapE_ratio": 0.9946,
+            "excess_speckle_ratio": 0.9935
+          },
+          {
+            "seq": 2,
+            "elapsed_ms": 94.988,
+            "device_timestamp_us": 2021477,
+            "frame_index": 61,
+            "lapE": 144.355,
+            "lapE_ratio": 1.0136,
+            "excess_speckle_ratio": 1.0166
+          },
+          {
+            "seq": 3,
+            "elapsed_ms": 129.964,
+            "device_timestamp_us": 2056410,
+            "frame_index": 62,
+            "lapE": 143.353,
+            "lapE_ratio": 1.0066,
+            "excess_speckle_ratio": 1.008
+          }
+        ]
+      },
+      {
+        "cycle": 4,
+        "cycle_baseline_lapE_on": 141.893,
+        "usb_off_control_write_ms": 0.653,
+        "command_to_dark_photon_ms": 193.908,
+        "buffered_frames_before_effect": 5,
+        "usb_on_control_write_ms": 0.22,
+        "command_to_speckle_recovery_ms": 68.685,
+        "frames_to_recovery": 2,
+        "stale_dark_frames_before_recovery": 1,
+        "off_transition_trace": [
+          {
+            "seq": 0,
+            "elapsed_ms": 25.471,
+            "device_timestamp_us": 2189878,
+            "frame_index": 66,
+            "lapE": 125.011,
+            "lapE_ratio": 0.881,
+            "excess_speckle_ratio": 0.8551
+          },
+          {
+            "seq": 1,
+            "elapsed_ms": 59.869,
+            "device_timestamp_us": 2224616,
+            "frame_index": 67,
+            "lapE": 127.078,
+            "lapE_ratio": 0.8956,
+            "excess_speckle_ratio": 0.8729
+          },
+          {
+            "seq": 2,
+            "elapsed_ms": 94.854,
+            "device_timestamp_us": 2259549,
+            "frame_index": 68,
+            "lapE": 143.651,
+            "lapE_ratio": 1.0124,
+            "excess_speckle_ratio": 1.0151
+          },
+          {
+            "seq": 3,
+            "elapsed_ms": 129.982,
+            "device_timestamp_us": 2294671,
+            "frame_index": 69,
+            "lapE": 144.12,
+            "lapE_ratio": 1.0157,
+            "excess_speckle_ratio": 1.0191
+          },
+          {
+            "seq": 4,
+            "elapsed_ms": 165.303,
+            "device_timestamp_us": 2329708,
+            "frame_index": 70,
+            "lapE": 104.521,
+            "lapE_ratio": 0.7366,
+            "excess_speckle_ratio": 0.6793
+          },
+          {
+            "seq": 5,
+            "elapsed_ms": 193.908,
+            "device_timestamp_us": 2358406,
+            "frame_index": 71,
+            "lapE": 25.816,
+            "lapE_ratio": 0.1819,
+            "excess_speckle_ratio": 0.004
+          },
+          {
+            "seq": 6,
+            "elapsed_ms": 228.846,
+            "device_timestamp_us": 2393268,
+            "frame_index": 72,
+            "lapE": 50.787,
+            "lapE_ratio": 0.3579,
+            "excess_speckle_ratio": 0.2182
+          },
+          {
+            "seq": 7,
+            "elapsed_ms": 263.3,
+            "device_timestamp_us": 2428001,
+            "frame_index": 73,
+            "lapE": 98.315,
+            "lapE_ratio": 0.6929,
+            "excess_speckle_ratio": 0.6261
+          }
+        ],
+        "on_transition_trace": [
+          {
+            "seq": 0,
+            "elapsed_ms": 33.667,
+            "device_timestamp_us": 2463095,
+            "frame_index": 74,
+            "lapE": 70.284,
+            "lapE_ratio": 0.4953,
+            "excess_speckle_ratio": 0.3855
+          },
+          {
+            "seq": 1,
+            "elapsed_ms": 68.685,
+            "device_timestamp_us": 2498010,
+            "frame_index": 75,
+            "lapE": 143.282,
+            "lapE_ratio": 1.0098,
+            "excess_speckle_ratio": 1.0119
+          },
+          {
+            "seq": 2,
+            "elapsed_ms": 97.177,
+            "device_timestamp_us": 2526575,
+            "frame_index": 76,
+            "lapE": 142.972,
+            "lapE_ratio": 1.0076,
+            "excess_speckle_ratio": 1.0093
+          },
+          {
+            "seq": 3,
+            "elapsed_ms": 132.153,
+            "device_timestamp_us": 2561488,
+            "frame_index": 77,
+            "lapE": 141.762,
+            "lapE_ratio": 0.9991,
+            "excess_speckle_ratio": 0.9989
+          }
+        ]
+      }
+    ]
+  },
+  "exp3_hole_software_filter_torture": {
+    "depth_mode": "640x480@30 DEPTH_100_UM",
+    "frames_per_state": 12,
+    "hole_filter": {
+      "property_id": "0x10801004",
+      "initial_value": 1,
+      "hf1_readback": 1,
+      "hf0_set_ok": true,
+      "hf0_set_status": 0,
+      "hf0_readback": 0,
+      "restored_ok": true,
+      "restored_readback": 1,
+      "hole_filter_1_on": {
+        "frames_analyzed": 12,
+        "step_grad_threshold_mm": 80.0,
+        "neighbor_tol_mm": 25.0,
+        "min_consistent_neighbors": 2,
+        "valid_ratio_mean": 0.56464,
+        "valid_ratio_std": 0.00593,
+        "step_edge_pixel_count_mean": 10220.5,
+        "edge_flying_pixel_count_mean": 1429.42,
+        "edge_flying_pixel_count_min": 1374,
+        "edge_flying_pixel_count_max": 1501,
+        "edge_flying_fraction_of_step_edges": 0.13986,
+        "total_isolated_pixel_count_mean": 3179.08,
+        "temporal_boundary_flicker_pixels": 38647
+      },
+      "hole_filter_0_off": {
+        "frames_analyzed": 12,
+        "step_grad_threshold_mm": 80.0,
+        "neighbor_tol_mm": 25.0,
+        "min_consistent_neighbors": 2,
+        "valid_ratio_mean": 0.56145,
+        "valid_ratio_std": 0.00351,
+        "step_edge_pixel_count_mean": 10152.42,
+        "edge_flying_pixel_count_mean": 1417.0,
+        "edge_flying_pixel_count_min": 1279,
+        "edge_flying_pixel_count_max": 1548,
+        "edge_flying_fraction_of_step_edges": 0.13953,
+        "total_isolated_pixel_count_mean": 3199.17,
+        "temporal_boundary_flicker_pixels": 32895
+      },
+      "comparison_hf0_vs_hf1": {
+        "valid_ratio_delta": -0.00319,
+        "valid_ratio_delta_pct_pts": -0.319,
+        "edge_flying_pixel_delta": -12.42,
+        "edge_flying_pixel_reduction_pct": 0.87,
+        "total_isolated_pixel_delta": 20.09
+      }
+    },
+    "software_filter": {
+      "property_id": "0x2080ff43",
+      "initial_readable": true,
+      "initial_value": 2,
+      "writable": true,
+      "states": {
+        "2": {
+          "readback_value": 2,
+          "metrics": {
+            "frames_analyzed": 12,
+            "step_grad_threshold_mm": 80.0,
+            "neighbor_tol_mm": 25.0,
+            "min_consistent_neighbors": 2,
+            "valid_ratio_mean": 0.56464,
+            "valid_ratio_std": 0.00593,
+            "step_edge_pixel_count_mean": 10220.5,
+            "edge_flying_pixel_count_mean": 1429.42,
+            "edge_flying_pixel_count_min": 1374,
+            "edge_flying_pixel_count_max": 1501,
+            "edge_flying_fraction_of_step_edges": 0.13986,
+            "total_isolated_pixel_count_mean": 3179.08,
+            "temporal_boundary_flicker_pixels": 38647
+          }
+        },
+        "0": {
+          "set_ok": true,
+          "set_status": 0,
+          "readback_value": 0,
+          "metrics": {
+            "frames_analyzed": 12,
+            "step_grad_threshold_mm": 80.0,
+            "neighbor_tol_mm": 25.0,
+            "min_consistent_neighbors": 2,
+            "valid_ratio_mean": 0.59538,
+            "valid_ratio_std": 0.00249,
+            "step_edge_pixel_count_mean": 11259.42,
+            "edge_flying_pixel_count_mean": 1854.67,
+            "edge_flying_pixel_count_min": 1724,
+            "edge_flying_pixel_count_max": 1997,
+            "edge_flying_fraction_of_step_edges": 0.16471,
+            "total_isolated_pixel_count_mean": 4180.58,
+            "temporal_boundary_flicker_pixels": 35293
+          }
+        },
+        "1": {
+          "set_ok": true,
+          "set_status": 0,
+          "readback_value": 1,
+          "metrics": {
+            "frames_analyzed": 12,
+            "step_grad_threshold_mm": 80.0,
+            "neighbor_tol_mm": 25.0,
+            "min_consistent_neighbors": 2,
+            "valid_ratio_mean": 0.59366,
+            "valid_ratio_std": 0.00142,
+            "step_edge_pixel_count_mean": 11079.5,
+            "edge_flying_pixel_count_mean": 1848.92,
+            "edge_flying_pixel_count_min": 1717,
+            "edge_flying_pixel_count_max": 1986,
+            "edge_flying_fraction_of_step_edges": 0.16686,
+            "total_isolated_pixel_count_mean": 4129.0,
+            "temporal_boundary_flicker_pixels": 34210
+          }
+        }
+      },
+      "restored": true,
+      "restored_readback": 2,
+      "comparison_orig_vs_sf0": {
+        "valid_ratio_delta_pct_pts": -3.074,
+        "edge_flying_pixel_delta": -425.25,
+        "edge_flying_pixel_reduction_pct": 22.93
+      }
+    }
+  },
+  "exp4_hdr_ir_gain_exposure_sweep": {
+    "grid_gains": [
+      48,
+      96,
+      192
+    ],
+    "grid_exposures": [
+      350,
+      1049,
+      2200,
+      3800
+    ],
+    "frames_per_point": 8,
+    "concurrent_ir_used": true,
+    "cmos_vsync_double_buffered_note": "OBEXTENSION_ID_IR_GAIN (11) and IR_EXP (12) latch on the next CMOS VSYNC frame boundary; immediate pre-VSYNC readback returns the previous frame's value.",
+    "gain_192_cmos_blackout_cliff_detected": true,
+    "factory_initial": {
+      "ir_gain": 96,
+      "ir_exposure": 1049
+    },
+    "factory_restored": {
+      "ir_gain": 96,
+      "ir_exposure": 1049,
+      "verified": true
+    },
+    "reference_scene_zones_px": {
+      "near_lt_1200mm": 69224,
+      "mid_1200_to_2500mm": 41740,
+      "far_gt_2500mm": 97701
+    },
+    "grid_points": [
+      {
+        "ir_gain": 48,
+        "ir_exposure": 350,
+        "set_gain_ok": true,
+        "set_exposure_ok": true,
+        "readback_gain": 48,
+        "readback_exposure": 350,
+        "depth_valid_ratio": 0.54919,
+        "stable_valid_ratio": 0.56084,
+        "always_valid_ratio": 0.46567,
+        "pixel_temporal_sigma_mm": 14.6323,
+        "pixel_temporal_sigma_p90_mm": 39.8787,
+        "ir_saturated_pixel_pct": 1.1491,
+        "ir_mean_u16": 92.73,
+        "ir_p99_u16": 1022.0,
+        "ir_max_u16": 1022,
+        "near_zone_valid_ratio": 0.81189,
+        "mid_zone_valid_ratio": 0.87887,
+        "far_zone_valid_ratio": 0.81271
+      },
+      {
+        "ir_gain": 48,
+        "ir_exposure": 1049,
+        "set_gain_ok": true,
+        "set_exposure_ok": true,
+        "readback_gain": 48,
+        "readback_exposure": 1049,
+        "depth_valid_ratio": 0.56684,
+        "stable_valid_ratio": 0.57277,
+        "always_valid_ratio": 0.51313,
+        "pixel_temporal_sigma_mm": 0.7425,
+        "pixel_temporal_sigma_p90_mm": 26.7641,
+        "ir_saturated_pixel_pct": 1.6237,
+        "ir_mean_u16": 202.25,
+        "ir_p99_u16": 1022.0,
+        "ir_max_u16": 1022,
+        "near_zone_valid_ratio": 0.79247,
+        "mid_zone_valid_ratio": 0.79576,
+        "far_zone_valid_ratio": 0.89949
+      },
+      {
+        "ir_gain": 48,
+        "ir_exposure": 2200,
+        "set_gain_ok": true,
+        "set_exposure_ok": true,
+        "readback_gain": 48,
+        "readback_exposure": 2200,
+        "depth_valid_ratio": 0.57402,
+        "stable_valid_ratio": 0.57725,
+        "always_valid_ratio": 0.53245,
+        "pixel_temporal_sigma_mm": 0.0003,
+        "pixel_temporal_sigma_p90_mm": 24.3765,
+        "ir_saturated_pixel_pct": 7.7484,
+        "ir_mean_u16": 366.18,
+        "ir_p99_u16": 1022.0,
+        "ir_max_u16": 1022,
+        "near_zone_valid_ratio": 0.76229,
+        "mid_zone_valid_ratio": 0.87027,
+        "far_zone_valid_ratio": 0.90312
+      },
+      {
+        "ir_gain": 48,
+        "ir_exposure": 3800,
+        "set_gain_ok": true,
+        "set_exposure_ok": true,
+        "readback_gain": 48,
+        "readback_exposure": 3800,
+        "depth_valid_ratio": 0.56808,
+        "stable_valid_ratio": 0.57309,
+        "always_valid_ratio": 0.53391,
+        "pixel_temporal_sigma_mm": 0.0003,
+        "pixel_temporal_sigma_p90_mm": 21.7887,
+        "ir_saturated_pixel_pct": 17.68,
+        "ir_mean_u16": 520.44,
+        "ir_p99_u16": 1022.0,
+        "ir_max_u16": 1022,
+        "near_zone_valid_ratio": 0.81586,
+        "mid_zone_valid_ratio": 0.85525,
+        "far_zone_valid_ratio": 0.85851
+      },
+      {
+        "ir_gain": 96,
+        "ir_exposure": 350,
+        "set_gain_ok": true,
+        "set_exposure_ok": true,
+        "readback_gain": 96,
+        "readback_exposure": 350,
+        "depth_valid_ratio": 0.54371,
+        "stable_valid_ratio": 0.5547,
+        "always_valid_ratio": 0.47035,
+        "pixel_temporal_sigma_mm": 1.9799,
+        "pixel_temporal_sigma_p90_mm": 28.2064,
+        "ir_saturated_pixel_pct": 1.2412,
+        "ir_mean_u16": 110.54,
+        "ir_p99_u16": 1022.0,
+        "ir_max_u16": 1022,
+        "near_zone_valid_ratio": 0.77015,
+        "mid_zone_valid_ratio": 0.86059,
+        "far_zone_valid_ratio": 0.83079
+      },
+      {
+        "ir_gain": 96,
+        "ir_exposure": 1049,
+        "set_gain_ok": true,
+        "set_exposure_ok": true,
+        "readback_gain": 96,
+        "readback_exposure": 1049,
+        "depth_valid_ratio": 0.56397,
+        "stable_valid_ratio": 0.56665,
+        "always_valid_ratio": 0.51762,
+        "pixel_temporal_sigma_mm": 0.601,
+        "pixel_temporal_sigma_p90_mm": 26.5504,
+        "ir_saturated_pixel_pct": 1.9115,
+        "ir_mean_u16": 242.76,
+        "ir_p99_u16": 1022.0,
+        "ir_max_u16": 1022,
+        "near_zone_valid_ratio": 0.76507,
+        "mid_zone_valid_ratio": 0.79449,
+        "far_zone_valid_ratio": 0.90021
+      },
+      {
+        "ir_gain": 96,
+        "ir_exposure": 2200,
+        "set_gain_ok": true,
+        "set_exposure_ok": true,
+        "readback_gain": 96,
+        "readback_exposure": 2200,
+        "depth_valid_ratio": 0.57088,
+        "stable_valid_ratio": 0.5778,
+        "always_valid_ratio": 0.52843,
+        "pixel_temporal_sigma_mm": 0.0003,
+        "pixel_temporal_sigma_p90_mm": 24.5806,
+        "ir_saturated_pixel_pct": 11.501,
+        "ir_mean_u16": 422.31,
+        "ir_p99_u16": 1022.0,
+        "ir_max_u16": 1022,
+        "near_zone_valid_ratio": 0.77021,
+        "mid_zone_valid_ratio": 0.87159,
+        "far_zone_valid_ratio": 0.89869
+      },
+      {
+        "ir_gain": 96,
+        "ir_exposure": 3800,
+        "set_gain_ok": true,
+        "set_exposure_ok": true,
+        "readback_gain": 96,
+        "readback_exposure": 3800,
+        "depth_valid_ratio": 0.55558,
+        "stable_valid_ratio": 0.55729,
+        "always_valid_ratio": 0.52677,
+        "pixel_temporal_sigma_mm": 0.0003,
+        "pixel_temporal_sigma_p90_mm": 21.2939,
+        "ir_saturated_pixel_pct": 22.7852,
+        "ir_mean_u16": 594.77,
+        "ir_p99_u16": 1022.0,
+        "ir_max_u16": 1022,
+        "near_zone_valid_ratio": 0.81803,
+        "mid_zone_valid_ratio": 0.82441,
+        "far_zone_valid_ratio": 0.82048
+      },
+      {
+        "ir_gain": 192,
+        "ir_exposure": 350,
+        "set_gain_ok": true,
+        "set_exposure_ok": true,
+        "readback_gain": 192,
+        "readback_exposure": 350,
+        "depth_valid_ratio": 0.01517,
+        "stable_valid_ratio": 0.01517,
+        "always_valid_ratio": 0.01517,
+        "pixel_temporal_sigma_mm": 0.0,
+        "pixel_temporal_sigma_p90_mm": 0.0,
+        "ir_saturated_pixel_pct": 0.0,
+        "ir_mean_u16": 0.0,
+        "ir_p99_u16": 0.0,
+        "ir_max_u16": 49,
+        "near_zone_valid_ratio": 0.04355,
+        "mid_zone_valid_ratio": 0.03941,
+        "far_zone_valid_ratio": 0.0
+      },
+      {
+        "ir_gain": 192,
+        "ir_exposure": 1049,
+        "set_gain_ok": true,
+        "set_exposure_ok": true,
+        "readback_gain": 192,
+        "readback_exposure": 1049,
+        "depth_valid_ratio": 0.01487,
+        "stable_valid_ratio": 0.01486,
+        "always_valid_ratio": 0.01473,
+        "pixel_temporal_sigma_mm": 0.0,
+        "pixel_temporal_sigma_p90_mm": 0.0,
+        "ir_saturated_pixel_pct": 0.0,
+        "ir_mean_u16": 0.37,
+        "ir_p99_u16": 13.0,
+        "ir_max_u16": 57,
+        "near_zone_valid_ratio": 0.04217,
+        "mid_zone_valid_ratio": 0.03941,
+        "far_zone_valid_ratio": 0.0
+      },
+      {
+        "ir_gain": 192,
+        "ir_exposure": 2200,
+        "set_gain_ok": true,
+        "set_exposure_ok": true,
+        "readback_gain": 192,
+        "readback_exposure": 2200,
+        "depth_valid_ratio": 0.04885,
+        "stable_valid_ratio": 0.04958,
+        "always_valid_ratio": 0.04453,
+        "pixel_temporal_sigma_mm": 0.0,
+        "pixel_temporal_sigma_p90_mm": 1.7079,
+        "ir_saturated_pixel_pct": 0.0,
+        "ir_mean_u16": 0.63,
+        "ir_p99_u16": 45.0,
+        "ir_max_u16": 60,
+        "near_zone_valid_ratio": 0.21692,
+        "mid_zone_valid_ratio": 0.00517,
+        "far_zone_valid_ratio": 0.0
+      },
+      {
+        "ir_gain": 192,
+        "ir_exposure": 3800,
+        "set_gain_ok": true,
+        "set_exposure_ok": true,
+        "readback_gain": 192,
+        "readback_exposure": 3800,
+        "depth_valid_ratio": 0.06855,
+        "stable_valid_ratio": 0.06892,
+        "always_valid_ratio": 0.06647,
+        "pixel_temporal_sigma_mm": 0.0,
+        "pixel_temporal_sigma_p90_mm": 1.7079,
+        "ir_saturated_pixel_pct": 0.0,
+        "ir_mean_u16": 0.79,
+        "ir_p99_u16": 45.0,
+        "ir_max_u16": 61,
+        "near_zone_valid_ratio": 0.27846,
+        "mid_zone_valid_ratio": 0.04542,
+        "far_zone_valid_ratio": 0.0
+      }
+    ],
+    "optimal_3bracket_hdr": {
+      "valid": true,
+      "bracket_low_antiglare": {
+        "ir_gain": 48,
+        "ir_exposure": 350,
+        "gain_x_exposure": 16800,
+        "depth_valid_ratio": 0.54919,
+        "near_zone_valid_ratio": 0.81189,
+        "far_zone_valid_ratio": 0.81271,
+        "ir_saturated_pixel_pct": 1.1491,
+        "pixel_temporal_sigma_mm": 14.6323
+      },
+      "bracket_nominal": {
+        "ir_gain": 96,
+        "ir_exposure": 1049,
+        "gain_x_exposure": 100704,
+        "depth_valid_ratio": 0.56397,
+        "near_zone_valid_ratio": 0.76507,
+        "far_zone_valid_ratio": 0.90021,
+        "ir_saturated_pixel_pct": 1.9115,
+        "pixel_temporal_sigma_mm": 0.601
+      },
+      "bracket_high_dark_boost": {
+        "ir_gain": 96,
+        "ir_exposure": 3800,
+        "gain_x_exposure": 364800,
+        "depth_valid_ratio": 0.55558,
+        "near_zone_valid_ratio": 0.81803,
+        "far_zone_valid_ratio": 0.82048,
+        "ir_saturated_pixel_pct": 22.7852,
+        "pixel_temporal_sigma_mm": 0.0003
+      },
+      "nominal_valid_ratio": 0.56665,
+      "union_3bracket_valid_ratio": 0.61951,
+      "union_all_grid_valid_ratio": 0.63456,
+      "absolute_coverage_gain_pct_pts": 5.286,
+      "relative_hole_reduction_pct": 12.2,
+      "new_pixels_recovered_by_3bracket": 16240
+    }
+  },
+  "exp5_planar_radial_warp_and_grazing": {
+    "frames_fused": 16,
+    "fused_valid_ratio": 0.55127,
+    "intrinsics": {
+      "fx": 570.342,
+      "fy": 570.342,
+      "cx": 320.0,
+      "cy": 240.0,
+      "width": 640,
+      "height": 480
+    },
+    "planar_radial_warp": {
+      "valid": true,
+      "inlier_thresh_mm": 20.0,
+      "ransac_iters": 400,
+      "plane_pixel_count": 26340,
+      "plane_coverage_of_frame_pct": 8.57,
+      "plane_bbox_xyxy": [
+        492,
+        0,
+        617,
+        389
+      ],
+      "plane_centroid_mm": [
+        350.15,
+        -93.75,
+        859.94
+      ],
+      "plane_mean_depth_mm": 859.94,
+      "plane_normal_toward_cam": [
+        -0.99985,
+        -0.00855,
+        -0.01483
+      ],
+      "plane_tilt_from_frontoparallel_deg": 89.15,
+      "global_plane_rms_mm": 1.43,
+      "global_plane_p95_abs_mm": 2.737,
+      "center_to_edge_warp_mm": -1.92,
+      "quadratic_radial_warp_center_to_corner_mm": 0.979,
+      "radial_rings": [
+        {
+          "ring_r_norm": [
+            0.0,
+            0.25
+          ],
+          "label": "[0.00, 0.25)",
+          "populated": false,
+          "pixel_count": 0,
+          "mean_radius": null,
+          "signed_mean_residual_mm": null,
+          "rms_residual_mm": null,
+          "std_residual_mm": null
+        },
+        {
+          "ring_r_norm": [
+            0.25,
+            0.5
+          ],
+          "label": "[0.25, 0.50)",
+          "populated": true,
+          "pixel_count": 475,
+          "mean_radius": 0.4907,
+          "signed_mean_residual_mm": 2.163,
+          "rms_residual_mm": 3.144,
+          "std_residual_mm": 2.281
+        },
+        {
+          "ring_r_norm": [
+            0.5,
+            0.75
+          ],
+          "label": "[0.50, 0.75)",
+          "populated": true,
+          "pixel_count": 21474,
+          "mean_radius": 0.6414,
+          "signed_mean_residual_mm": -0.097,
+          "rms_residual_mm": 1.385,
+          "std_residual_mm": 1.382
+        },
+        {
+          "ring_r_norm": [
+            0.75,
+            1.0
+          ],
+          "label": "[0.75, 1.00]",
+          "populated": true,
+          "pixel_count": 4391,
+          "mean_radius": 0.7955,
+          "signed_mean_residual_mm": 0.243,
+          "rms_residual_mm": 1.347,
+          "std_residual_mm": 1.325
+        }
+      ]
+    },
+    "grazing_incidence_curve": {
+      "patch_size_px": 7,
+      "stride_px": 4,
+      "total_valid_patches_evaluated": 11833,
+      "continuous_surface_patches": 11630,
+      "rejected_step_edge_patches": 203,
+      "max_usable_grazing_angle_deg": 82.0,
+      "max_usable_bin_label": "[72°, 82°)",
+      "usability_criteria": "patch_count>=5, mean_patch_survival>=0.70, median_roughness<=10.0mm",
+      "bins": [
+        {
+          "angle_bin_deg": [
+            0.0,
+            20.0
+          ],
+          "label": "[0°, 20°)",
+          "populated": true,
+          "patch_count": 287,
+          "mean_patch_survival_fraction": 0.9046,
+          "full_patch_survival_fraction": 0.7631,
+          "median_roughness_mm": 1.138,
+          "mean_roughness_mm": 2.012,
+          "p90_roughness_mm": 4.768,
+          "usable": true
+        },
+        {
+          "angle_bin_deg": [
+            20.0,
+            40.0
+          ],
+          "label": "[20°, 40°)",
+          "populated": true,
+          "patch_count": 1244,
+          "mean_patch_survival_fraction": 0.9332,
+          "full_patch_survival_fraction": 0.8376,
+          "median_roughness_mm": 0.852,
+          "mean_roughness_mm": 1.75,
+          "p90_roughness_mm": 4.997,
+          "usable": true
+        },
+        {
+          "angle_bin_deg": [
+            40.0,
+            60.0
+          ],
+          "label": "[40°, 60°)",
+          "populated": true,
+          "patch_count": 2205,
+          "mean_patch_survival_fraction": 0.8832,
+          "full_patch_survival_fraction": 0.7079,
+          "median_roughness_mm": 2.398,
+          "mean_roughness_mm": 3.092,
+          "p90_roughness_mm": 6.6,
+          "usable": true
+        },
+        {
+          "angle_bin_deg": [
+            60.0,
+            72.0
+          ],
+          "label": "[60°, 72°)",
+          "populated": true,
+          "patch_count": 4858,
+          "mean_patch_survival_fraction": 0.8746,
+          "full_patch_survival_fraction": 0.6706,
+          "median_roughness_mm": 1.277,
+          "mean_roughness_mm": 2.37,
+          "p90_roughness_mm": 5.862,
+          "usable": true
+        },
+        {
+          "angle_bin_deg": [
+            72.0,
+            82.0
+          ],
+          "label": "[72°, 82°)",
+          "populated": true,
+          "patch_count": 2876,
+          "mean_patch_survival_fraction": 0.8852,
+          "full_patch_survival_fraction": 0.709,
+          "median_roughness_mm": 2.254,
+          "mean_roughness_mm": 3.214,
+          "p90_roughness_mm": 7.001,
+          "usable": true
+        },
+        {
+          "angle_bin_deg": [
+            82.0,
+            90.0
+          ],
+          "label": "[82°, 90°]",
+          "populated": true,
+          "patch_count": 160,
+          "mean_patch_survival_fraction": 0.6064,
+          "full_patch_survival_fraction": 0.1875,
+          "median_roughness_mm": 5.096,
+          "mean_roughness_mm": 6.258,
+          "p90_roughness_mm": 12.758,
+          "usable": false
+        }
+      ]
+    }
+  },
+  "exp6_alsa_crosstalk_xhci_overrun": {
+    "alsa_device": "hw:Pro,0",
+    "capture_duration_s": 1.0,
+    "sample_rate_hz": 16000,
+    "usb_idle": {
+      "sample_count_per_ch": 16000,
+      "sample_rate_hz": 16000,
+      "wall_duration_s": 1.0069,
+      "timing_jitter_ms": 6.87,
+      "effective_sample_rate_hz": 15890.83,
+      "alsa_overrun_warnings": 0,
+      "stderr_snippet": "Recording raw data 'stdin' : Signed 16 bit Little Endian, Rate 16000 Hz, Stereo\nAborted by signal Terminated...",
+      "rms_left_dbfs": -39.6,
+      "rms_right_dbfs": -43.46,
+      "rms_stereo_dbfs": -41.12,
+      "dc_offset_left_i16": -0.0,
+      "dc_offset_right_i16": 0.59,
+      "dc_offset_left_norm": -0.0,
+      "dc_offset_right_norm": 1.8e-05,
+      "zero_run_min_len": 8,
+      "zero_run_dropouts": 0,
+      "max_zero_run_samples": 0,
+      "usb_sof_harmonics": {
+        "1000Hz": {
+          "peak_dbfs": -79.85,
+          "local_floor_dbfs": -83.56,
+          "tone_snr_db": 3.7
+        },
+        "2000Hz": {
+          "peak_dbfs": -80.54,
+          "local_floor_dbfs": -90.27,
+          "tone_snr_db": 9.73
+        },
+        "3000Hz": {
+          "peak_dbfs": -88.98,
+          "local_floor_dbfs": -95.8,
+          "tone_snr_db": 6.82
+        },
+        "4000Hz": {
+          "peak_dbfs": -86.25,
+          "local_floor_dbfs": -96.24,
+          "tone_snr_db": 9.98
+        }
+      }
+    },
+    "usb_max_load_37mbps": {
+      "audio_metrics": {
+        "sample_count_per_ch": 16000,
+        "sample_rate_hz": 16000,
+        "wall_duration_s": 1.0153,
+        "timing_jitter_ms": 15.34,
+        "effective_sample_rate_hz": 15758.29,
+        "alsa_overrun_warnings": 0,
+        "stderr_snippet": "Recording raw data 'stdin' : Signed 16 bit Little Endian, Rate 16000 Hz, Stereo\nAborted by signal Terminated...",
+        "rms_left_dbfs": -39.41,
+        "rms_right_dbfs": -43.13,
+        "rms_stereo_dbfs": -40.88,
+        "dc_offset_left_i16": -0.46,
+        "dc_offset_right_i16": -0.07,
+        "dc_offset_left_norm": -1.4e-05,
+        "dc_offset_right_norm": -2e-06,
+        "zero_run_min_len": 8,
+        "zero_run_dropouts": 0,
+        "max_zero_run_samples": 0,
+        "usb_sof_harmonics": {
+          "1000Hz": {
+            "peak_dbfs": -71.94,
+            "local_floor_dbfs": -81.98,
+            "tone_snr_db": 10.04
+          },
+          "2000Hz": {
+            "peak_dbfs": -84.16,
+            "local_floor_dbfs": -90.8,
+            "tone_snr_db": 6.64
+          },
+          "3000Hz": {
+            "peak_dbfs": -93.36,
+            "local_floor_dbfs": -97.64,
+            "tone_snr_db": 4.27
+          },
+          "4000Hz": {
+            "peak_dbfs": -87.48,
+            "local_floor_dbfs": -95.58,
+            "tone_snr_db": 8.1
+          }
+        }
+      },
+      "concurrent_video_load": {
+        "depth_640x480_fps": 29.684,
+        "ir_640x480_fps": 29.601,
+        "rgb_640x480_mjpg_fps": 15.041,
+        "estimated_aggregate_usb_mbps": 37.04
+      }
+    },
+    "delta_load_vs_idle": {
+      "delta_rms_stereo_db": 0.24,
+      "delta_1khz_sof_peak_db": 7.91,
+      "delta_1khz_sof_snr_db": 6.34,
+      "zero_dropouts_under_load": true,
+      "detectable_1khz_whine_induced": false,
+      "verdict": "PASS_ZERO_DROPOUTS_AND_NO_1KHZ_SOF_WHINE"
+    }
+  },
+  "headline_summary": {
+    "exp1_sonix_xu_active_selectors": [
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "exp1_720p_fps_blc0_vs_blc1": [
+      15.063,
+      15.072
+    ],
+    "exp1_dim_light_30fps_unlocked": false,
+    "exp2_command_to_dark_photon_mean_ms": 97.016,
+    "exp2_command_to_speckle_recovery_mean_ms": 67.434,
+    "exp2_2cam_tdm_strict_per_camera_hz": 2.951,
+    "exp2_2cam_tdm_conservative_per_camera_hz": 1.662,
+    "exp3_hole_filter_off_flying_pixel_reduction_pct": 0.87,
+    "exp3_hole_filter_off_valid_ratio_delta_pct_pts": -0.319,
+    "exp4_hdr_3bracket_union_valid_ratio": 0.61951,
+    "exp4_hdr_3bracket_gain_over_nominal_pct_pts": 5.286,
+    "exp5_planar_center_to_edge_warp_mm": -1.92,
+    "exp5_max_usable_grazing_angle_deg": 82.0,
+    "exp6_audio_usb_load_verdict": "PASS_ZERO_DROPOUTS_AND_NO_1KHZ_SOF_WHINE",
+    "exp6_delta_1khz_sof_snr_db": 6.34
+  }
+}

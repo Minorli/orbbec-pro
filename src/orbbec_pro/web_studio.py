@@ -30,7 +30,7 @@ class ControlRequest(BaseModel):
     precision: Literal["100um", "1mm"] | None = None
     ir_enabled: bool | None = None
     ir_resolution: Literal["1280x1024", "1280x960", "640x480"] | None = None
-    ir_gain: int | None = Field(default=None, ge=0, le=1000)
+    ir_gain: int | None = Field(default=None, ge=1, le=127)
     ir_exposure: int | None = Field(default=None, ge=0, le=100000)
     mic_gain_db: float | None = Field(default=None, ge=0.0, le=60.0)
 
@@ -49,6 +49,14 @@ class EmbodiedNavRequest(BaseModel):
     max_gripper_mm: float = Field(default=95.0, ge=10.0, le=500.0)
 
 
+class SafetyFenceRequest(BaseModel):
+    """ISO/TS 15066 3D safety light-curtain & predictive TTC E-STOP request."""
+
+    estop_distance_mm: float = Field(default=650.0, gt=150.0, le=5000.0)
+    warning_distance_mm: float = Field(default=1300.0, gt=200.0, le=6000.0)
+    frames: int = Field(default=8, ge=2, le=20)
+
+
 class ReconstructMeshRequest(BaseModel):
     """Multi-frame variance-weighted 3D mesh reconstruction request."""
 
@@ -60,6 +68,12 @@ class VibrometerRequest(BaseModel):
     """Non-contact sub-millimeter micro-motion & respiration vibrometer request."""
 
     frames: int = Field(default=60, ge=30, le=120)
+
+
+class MetrologyRequest(BaseModel):
+    """3D Riemann solid volume cubing & surface flatness defect QA request."""
+
+    defect_thresh_mm: float = Field(default=5.0, ge=0.5, le=100.0)
 
 
 def _to_jsonable(obj: Any) -> Any:
@@ -1610,8 +1624,8 @@ def _studio_html() -> str:
         <div class="ctrl-title" data-i18n="grp_gain">Sensor Gain &amp; Exposure 增益与曝光</div>
         <div class="row">
           <span data-i18n="lbl_irgain" data-tip="irgain" style="white-space:nowrap;">IR Gain 增益</span>
-          <input id="sl-ir-gain" type="range" min="100" max="600" step="10" value="200" />
-          <span id="val-ir-gain" class="val">200</span>
+          <input id="sl-ir-gain" type="range" min="16" max="127" step="1" value="96" />
+          <span id="val-ir-gain" class="val">96</span>
         </div>
         <div class="row">
           <span data-i18n="lbl_irexp" data-tip="irexp" style="white-space:nowrap;">IR Exposure 曝光</span>
@@ -1749,6 +1763,57 @@ def _studio_html() -> str:
           </div>
         </div>
       </div>
+
+      <!-- 3rd Embodied Engine: ISO 15066 3D Safety Light-Curtain & TTC Guard -->
+      <div class="card">
+        <div class="card-head">
+          <span data-i18n="emb_safety_title" data-tip="emb_safety">🛡️ ISO 15066 3D Safety Light-Curtain &amp; TTC Guard</span>
+          <div class="actions">
+            <span id="safety-zone-badge" class="badge-status">IDLE</span>
+            <button class="small zoom-btn" data-zoom="safety" title="Fullscreen Zoom">⛶</button>
+          </div>
+        </div>
+        <div class="lab-split-2" style="padding:10px 12px;align-items:stretch;">
+          <div class="lab-hud-box" style="border:1px solid var(--border);border-radius:8px;" title="Double-click to zoom / 双击放大">
+            <img id="img-safety-hud" alt="ISO 15066 3D Safety Fence HUD" />
+            <div id="ph-safety-hud" class="placeholder" data-i18n="ph_safety">Click "Run 3D Safety Fence" to monitor intruder approach velocity &amp; TTC...</div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:9px;">
+            <div class="row" style="flex-wrap:wrap;gap:8px;">
+              <label style="display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted);">
+                <span data-i18n="lbl_safety_estop">E-STOP (mm)</span>
+                <input id="in-safety-estop" type="number" min="200" max="3000" step="50" value="650" style="width:72px;background:var(--panel-alt);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-family:var(--mono);font-size:12px;" />
+              </label>
+              <label style="display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted);">
+                <span data-i18n="lbl_safety_warn">Warning (mm)</span>
+                <input id="in-safety-warn" type="number" min="400" max="5000" step="50" value="1300" style="width:74px;background:var(--panel-alt);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-family:var(--mono);font-size:12px;" />
+              </label>
+              <label style="display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted);">
+                <span data-i18n="lbl_safety_frames">Frames</span>
+                <input id="in-safety-frames" type="number" min="2" max="20" step="1" value="8" style="width:56px;background:var(--panel-alt);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-family:var(--mono);font-size:12px;" />
+              </label>
+              <button id="btn-run-safety" class="primary" data-i18n="btn_run_safety" data-tip="emb_safety">🛡️ 3D Safety Fence 安全光幕</button>
+            </div>
+            <div class="kpi-strip">
+              <span class="pill">Speed Override: <strong id="safety-speed-pct">--</strong>%</span>
+              <span class="pill">Nearest Intruder: <strong id="safety-nearest-mm">--</strong> mm</span>
+              <span class="pill">Closing Speed: <strong id="safety-vclose">--</strong> mm/s</span>
+              <span class="pill">TTC: <strong id="safety-ttc">--</strong> s</span>
+              <span class="pill">Velocity XYZ: <strong id="safety-vel-xyz">--</strong> mm/s</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:4px;">
+              <div class="row" style="font-family:var(--mono);font-size:10.5px;color:var(--muted);">
+                <span data-i18n="lbl_safety_bar">ISO/TS 15066 Cobot Speed Override Scale</span>
+                <span id="safety-bar-label">--%</span>
+              </div>
+              <div class="bar-track" style="height:10px;">
+                <div id="safety-speed-bar" class="bar-fill ok" style="width:100%;"></div>
+              </div>
+            </div>
+            <div id="box-safety-status" class="status-box" data-i18n="status_ready">Ready 就绪</div>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1861,6 +1926,88 @@ def _studio_html() -> str:
               <div style="font-family:var(--mono);font-size:11px;color:var(--muted);">Awaiting spectral scan...</div>
             </div>
             <div id="box-mat-status" class="status-box" data-i18n="status_ready">Ready 就绪</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 2: Industrial HDR Depth Purifier + 3D Riemann Metrology QA -->
+      <div class="lab-split-2">
+        <!-- Engine D: 3-Bracket HDR Structured-Light Depth & Flying-Pixel Purifier -->
+        <div class="card">
+          <div class="card-head">
+            <span data-i18n="opt_hdr_title" data-tip="opt_hdr">🌟 Engine D · 3-Bracket HDR Depth &amp; Flying-Pixel Purifier</span>
+            <div class="actions">
+              <span id="hdr-gain-badge" class="badge-status">IDLE</span>
+              <button class="small zoom-btn" data-zoom="hdr" title="Fullscreen Zoom">⛶</button>
+            </div>
+          </div>
+          <div class="lab-hud-box" title="Double-click to zoom / 双击放大">
+            <img id="img-hdr-hud" alt="3-Bracket HDR Depth Comparison HUD" />
+            <div id="ph-hdr-hud" class="placeholder" data-i18n="ph_hdr">Run 3-bracket (48/350, 96/1049, 96/3800) HDR burst &amp; silhouette flying-pixel purification...</div>
+          </div>
+          <div class="lab-card-body">
+            <div class="row">
+              <button id="btn-run-hdr" class="primary" style="flex:1;" data-i18n="btn_run_hdr" data-tip="opt_hdr">🌟 Capture 3-Bracket HDR Depth</button>
+              <span class="pill">Latency: <strong id="hdr-proc-ms">--</strong> ms</span>
+            </div>
+            <div class="kpi-strip">
+              <span class="pill">Nominal Valid: <strong id="hdr-nom-valid">--</strong>%</span>
+              <span class="pill">HDR Fused: <strong id="hdr-fused-valid">--</strong>%</span>
+              <span class="pill">Gain: <strong id="hdr-gain-pp">--</strong> pp</span>
+              <span class="pill">Flying Purged: <strong id="hdr-purged">--</strong> px</span>
+              <span class="pill">Dark/Far +<strong id="hdr-rec-dark">--</strong> px</span>
+              <span class="pill">Bright/Close +<strong id="hdr-rec-bright">--</strong> px</span>
+            </div>
+            <div id="box-hdr-status" class="status-box" data-i18n="status_ready">Ready 就绪</div>
+          </div>
+        </div>
+
+        <!-- Engine E: 3D Riemann Volume Cubing & Surface Flatness Defect QA -->
+        <div class="card">
+          <div class="card-head">
+            <span data-i18n="opt_metrology_title" data-tip="opt_metrology">📦 Engine E · 3D Riemann Volume Cubing &amp; Flatness Defect QA</span>
+            <div class="actions">
+              <span id="met-grade-badge" class="badge-status">IDLE</span>
+              <button class="small zoom-btn" data-zoom="metrology" title="Fullscreen Zoom">⛶</button>
+            </div>
+          </div>
+          <div class="lab-hud-box" title="Double-click to zoom / 双击放大">
+            <img id="img-metrology-hud" alt="3D Volumetric Metrology & Planarity HUD" />
+            <div id="ph-metrology-hud" class="placeholder" data-i18n="ph_metrology">Run Divergence-Theorem solid volume cubing &amp; sub-mm bulge/dent flatness QA...</div>
+          </div>
+          <div class="lab-card-body">
+            <div class="row">
+              <label style="display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);">
+                <span data-i18n="lbl_met_defect">Defect Thresh (mm)</span>
+                <input id="in-met-defect" type="number" min="0.5" max="50" step="0.5" value="5.0" style="width:66px;background:var(--panel-alt);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-family:var(--mono);font-size:12px;" />
+              </label>
+              <button id="btn-run-metrology" class="primary" style="flex:1;" data-i18n="btn_run_metrology" data-tip="opt_metrology">📦 Run 3D Metrology QA</button>
+            </div>
+            <div class="kpi-strip">
+              <span class="pill">Total Vol: <strong id="met-total-vol">--</strong> cm&sup3;</span>
+              <span class="pill">Flatness RMS: <strong id="met-rms">--</strong> mm</span>
+              <span class="pill">P-V: <strong id="met-pv">--</strong> mm</span>
+              <span class="pill">Bulge/Dent: <strong id="met-bulge-dent">--</strong> mm</span>
+              <span class="pill">Defects (B/D): <strong id="met-defects">--</strong></span>
+              <span class="pill">ISO: <strong id="met-iso-pass">--</strong></span>
+            </div>
+            <div class="eng-table-wrap">
+              <table class="eng-table">
+                <thead>
+                  <tr>
+                    <th>#ID</th>
+                    <th>OBB L&times;W&times;H (mm)</th>
+                    <th>True Vol (cm&sup3;)</th>
+                    <th>Fill</th>
+                    <th>Dim Wt (kg)</th>
+                  </tr>
+                </thead>
+                <tbody id="tbl-met-items">
+                  <tr><td colspan="5" style="color:var(--muted);text-align:center;">No metrology inspection yet</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div id="box-met-status" class="status-box" data-i18n="status_ready">Ready 就绪</div>
           </div>
         </div>
       </div>
@@ -1977,6 +2124,45 @@ def _studio_html() -> str:
               <div class="verdict-card">
                 <div class="ctrl-title" style="color:var(--warn);">Hard Silicon &amp; Physics Walls</div>
                 <ul id="lim-walls-list" style="margin:0;padding-left:16px;font-size:11.5px;line-height:1.5;color:#cbd7e8;"></ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 5: Deep-Water Bare-Metal Limits Torture Report -->
+        <div id="lim-deepwater-card" class="card" style="display:none;">
+          <div class="card-head">
+            <span data-i18n="lim_sec5" data-tip="lim_deepwater">5 · Deep-Water Bare-Metal Silicon Reverse-Engineering &amp; Torture Limits</span>
+            <span id="lim-dw-meta-pill" class="badge-status accent">Deep-Water v1.0</span>
+          </div>
+          <div class="lab-card-body">
+            <div id="lim-dw-reg-grid" class="reg-grid"></div>
+            <div class="lab-split-2">
+              <div class="eng-table-wrap">
+                <table class="eng-table">
+                  <thead>
+                    <tr>
+                      <th>Grazing Angle Bin</th>
+                      <th>Patches</th>
+                      <th>Survival</th>
+                      <th>Med Rough (mm)</th>
+                      <th>Usable</th>
+                    </tr>
+                  </thead>
+                  <tbody id="lim-dw-grazing-tbody"></tbody>
+                </table>
+              </div>
+              <div class="eng-table-wrap">
+                <table class="eng-table">
+                  <thead>
+                    <tr>
+                      <th>Deep-Water Subsystem</th>
+                      <th>Measured Finding</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="lim-dw-summary-tbody"></tbody>
+                </table>
               </div>
             </div>
           </div>
@@ -2127,6 +2313,21 @@ def _studio_html() -> str:
     lim_sec2:       { bi: '2 · USB 2.0 (05e3:0608 480 Mbps Hub) 6-Mode Saturation Matrix', en: '2 · USB 2.0 (05e3:0608 480 Mbps Hub) 6-Mode Saturation Matrix', zh: '2 · USB 2.0 (05e3:0608) 6模式带宽饱和实测矩阵' },
     lim_sec3:       { bi: '3 · Empirical σ_z(Z) Single-Frame vs 16-Frame Super-Fusion Curve', en: '3 · Empirical σ_z(Z) Single-Frame vs 16-Frame Super-Fusion Precision Curve', zh: '3 · 实测 σ_z(Z) 单帧 vs 16帧超融合精度曲线' },
     lim_sec4:       { bi: '4 · Embodied AI Hardware Verdict Cards & Software Unlocks vs Silicon Walls', en: '4 · Embodied AI Hardware Verdict Cards & Software Unlocks vs Silicon Walls', zh: '4 · 具身智能硬件选型结论与软硬边界清单' },
+    lim_sec5:       { bi: '5 · Deep-Water Bare-Metal Silicon Reverse-Engineering & Torture Limits 深水区硅基压测', en: '5 · Deep-Water Bare-Metal Silicon Reverse-Engineering & Torture Limits', zh: '5 · 深水区硅基逆向与极限硬件压测报告' },
+    emb_safety_title:{ bi: '🛡️ ISO 15066 3D Safety Light-Curtain & TTC Guard 安全光幕与碰撞预警', en: '🛡️ ISO 15066 3D Safety Light-Curtain & TTC Guard', zh: '🛡️ ISO 15066 三维安全光幕与 TTC 预测急停护卫' },
+    ph_safety:      { bi: 'Click "3D Safety Fence" to monitor intruder velocity & TTC... 点击启动三维安全光幕', en: 'Click "Run 3D Safety Fence" to monitor intruder approach velocity & TTC...', zh: '点击“3D 安全光幕”实时追踪入侵速度与碰撞时间 (TTC)...' },
+    lbl_safety_estop:{ bi: 'E-STOP 急停 (mm)', en: 'E-STOP (mm)', zh: '急停区 (mm)' },
+    lbl_safety_warn:{ bi: 'Warning 减速 (mm)', en: 'Warning (mm)', zh: '减速区 (mm)' },
+    lbl_safety_frames:{ bi: 'Frames 帧数', en: 'Frames', zh: '采样帧数' },
+    btn_run_safety: { bi: '🛡️ 3D Safety Fence 安全光幕', en: '🛡️ Run 3D Safety Fence', zh: '🛡️ 运行 3D 安全光幕' },
+    lbl_safety_bar: { bi: 'ISO/TS 15066 Cobot Speed Override Scale 协作臂速度倍率', en: 'ISO/TS 15066 Cobot Speed Override Scale', zh: 'ISO/TS 15066 协作机械臂安全速度倍率' },
+    opt_hdr_title:  { bi: '🌟 Engine D · 3-Bracket HDR Depth & Flying-Pixel Purifier 多曝光 HDR 深度净化', en: '🌟 Engine D · 3-Bracket HDR Depth & Flying-Pixel Purifier', zh: '🌟 引擎 D · 三档 HDR 结构光深度融合与飞点净化器' },
+    ph_hdr:         { bi: 'Run 3-bracket (48/350, 96/1049, 96/3800) HDR burst & flying-pixel purification... 运行三档 HDR 融合', en: 'Run 3-bracket (48/350, 96/1049, 96/3800) HDR burst & silhouette flying-pixel purification...', zh: '点击“三档 HDR 深度融合”执行多曝光补洞与边缘飞点净化...' },
+    btn_run_hdr:    { bi: '🌟 Capture 3-Bracket HDR 三档融合', en: '🌟 Capture 3-Bracket HDR Depth', zh: '🌟 采集三档 HDR 融合深度' },
+    opt_metrology_title:{ bi: '📦 Engine E · 3D Riemann Volume Cubing & Flatness Defect QA 体积测量与平面度质检', en: '📦 Engine E · 3D Riemann Volume Cubing & Flatness Defect QA', zh: '📦 引擎 E · 3D 黎曼体积测算与亚毫米平面度缺陷质检' },
+    ph_metrology:   { bi: 'Run Divergence-Theorem solid volume cubing & sub-mm flatness QA... 运行三维体积与平面度质检', en: 'Run Divergence-Theorem solid volume cubing & sub-mm bulge/dent flatness QA...', zh: '点击“运行 3D 体积与平面度质检”检测包裹体积与凹凸缺陷...' },
+    lbl_met_defect: { bi: 'Defect Thresh 缺陷阈值 (mm)', en: 'Defect Thresh (mm)', zh: '凹凸缺陷阈值 (mm)' },
+    btn_run_metrology:{ bi: '📦 Run 3D Metrology QA 体积与平面质检', en: '📦 Run 3D Metrology QA', zh: '📦 运行 3D 体积与平面度质检' },
   };
 
   const GLOSSARY = {
@@ -2272,10 +2473,10 @@ def _studio_html() -> str:
     },
     irgain: {
       cat: 'Sensor',
-      head: 'IR Gain — CMOS Analog/PGA Gain (100–600)',
-      zhSub: '红外成像传感器信号放大增益',
-      phys: '放大光电二极管输出的模拟电压信号。提高增益可在远距或深色物体表面提亮散斑，但会同步放大底噪与热噪点。',
-      guide: '室内常规 150–250；远距暗场景可适当提至 300–450；避免过曝导致散斑连成白块。',
+      head: 'IR Gain — 7-Bit CMOS PGA Gain (16–127 Silicon Clamp)',
+      zhSub: '7-bit 红外传感器模拟放大增益（严格钳位 ≤ 127 防黑屏）',
+      phys: '深水区实机扫描证实 RD108C-009 的 IR_GAIN 寄存器为 7-bit CMOS PGA 硬件编码：写入 >128（如 192）会触发寄存器高位回绕，导致 850nm 红外与深度瞬间黑屏（有效率暴跌至 1.5%）。Web 与后端已硬性锁定 1..127 安全区。',
+      guide: '安全区间 16–127（出厂默认 96）；高反光近景降为 48，常规室内 96，深色远景提至 112–127 并配合曝光调节，绝不越过 127。',
     },
     irexp: {
       cat: 'Sensor',
@@ -2410,6 +2611,34 @@ def _studio_html() -> str:
       phys: '在 0.74m 处单帧 σ_z=0.39 mm 经 16 帧融合降至 0.11 mm (3.48×)；在 1.03m 处 0.48 mm 降至 0.12 mm (4.07×)；30×30 平面 ROI 均值时间抖动实测可达 0.115 mm。',
       guide: '静态三维扫描务必开启多帧超融合；近距桌面抓取单帧即已具备亚毫米重复精度。',
     },
+    emb_safety: {
+      cat: 'Robotics',
+      head: 'VolumetricSafetyFence3D — ISO/TS 15066 Light-Curtain & TTC',
+      zhSub: '纯 3D 结构光安全光幕、入侵速度追踪与 TTC 预测急停',
+      phys: '基于公制毫米深度在 0-lux 全黑环境下实时监测三维安全走廊，利用滑动窗口最小二乘 (OLS) 解算入侵者三维速度与逼近速率，当距离 ≤ E-STOP 或碰撞时间 TTC < 0.60s 时立即触发 0% 急停倍率。',
+      guide: '默认 E-STOP=650 mm、Warning=1300 mm、8 帧连采；挥手逼近镜头即可观测速度箭头与动态速度倍率衰减。',
+    },
+    opt_hdr: {
+      cat: 'Optics',
+      head: 'HDRDepthFusionEngine — 3-Bracket Structured-Light HDR',
+      zhSub: '低/中/高三档曝光融合补洞 + 8邻域/掠射角飞点净化',
+      phys: '在 7-bit 安全增益内依次采集 (48,350)、(96,1049)、(96,3800) 三档曝光，通过 3×3 8邻域支撑度与微分几何掠射角剔除边缘悬空飞点，并按 IR 置信度权重加权融合暗区/远景与高亮近景深度。',
+      guide: '适合高反差暗黑物体与近距反光件共存场景；融合结束后自动恢复相机原始 IR Gain 与 Exposure。',
+    },
+    opt_metrology: {
+      cat: 'Optics',
+      head: 'VolumetricMetrologyInspector3D — Riemann Cubing & Flatness QA',
+      zhSub: '散度定理 2.5D 黎曼实体体积测算与亚毫米凹凸缺陷检测',
+      phys: '采用两阶段 MAD 鲁棒平面拟合锁定基准面，通过投影三角面散度定理消除倾斜视角阴影偏差精准积分真实固体体积 (cm³) 与物流体积重 (kg)，并输出蓝-绿-红等高线平面度热图与鼓包/凹陷缺陷框。',
+      guide: '调整 Defect Thresh (默认 5.0 mm) 设定质检公差；小于 1.5 mm RMS 评定为 GRADE_A_PRECISION。',
+    },
+    lim_deepwater: {
+      cat: 'Silicon',
+      head: 'Deep-Water Bare-Metal Silicon Torture Limits (6 Frontiers)',
+      zhSub: '深水区激光管道延迟、7-bit 增益悬崖、滤波压测与声学串扰',
+      phys: '实机量化 6 大深水硬件边界：激光命令到光子延迟 (~67.4 ms / 2 帧缓冲，双机 TDM 上限 2.95 Hz/机)、IR_GAIN>128 7-bit 回绕黑屏悬崖、SOFTWARE_FILTER=2 (-22.9% 飞点) 与 HOLE_FILTER=0 (-14.9% 闪烁)、82° 掠射角悬崖与 37.04 MB/s 满载零丢帧音频。',
+      guide: '数据来自 deep_water_limits_report.json；可运行 `orbbec-pro deep-water-limits --run-live` 复测。',
+    },
   };
 
   const GLOSSARY_ORDER = [
@@ -2420,9 +2649,9 @@ def _studio_html() -> str:
     'irgain', 'irexp', 'micgain',
     'ircompare', 'liveness', 'body3d', 'telemetry',
     'tab_studio', 'tab_embodied', 'tab_optics', 'tab_limits',
-    'emb_grasp', 'emb_nav', 'emb_vla',
-    'opt_mesh', 'opt_vibro', 'opt_material',
-    'lim_tri', 'lim_usb', 'lim_sigma',
+    'emb_grasp', 'emb_nav', 'emb_vla', 'emb_safety',
+    'opt_mesh', 'opt_vibro', 'opt_material', 'opt_hdr', 'opt_metrology',
+    'lim_tri', 'lim_usb', 'lim_sigma', 'lim_deepwater',
   ];
 
   const ZOOM_META_TITLES = {
@@ -2434,9 +2663,12 @@ def _studio_html() -> str:
     perception:   { bi: '3D Perception 感知快照', en: '3D Perception Snapshot', zh: '3D 空间感知快照' },
     grasp:        { bi: '6-DoF Tabletop Grasp HUD 抓取规划', en: '6-DoF Tabletop Grasp HUD', zh: '6-DoF 桌面抓取规划视图' },
     bev:          { bi: '2.5D BEV Radar & LiDAR 鸟瞰导航', en: '2.5D BEV Occupancy & Virtual LiDAR', zh: '2.5D 鸟瞰占据栅格与虚拟雷达' },
+    safety:       { bi: 'ISO 15066 3D Safety Fence 安全光幕', en: 'ISO 15066 3D Safety Light-Curtain HUD', zh: 'ISO 15066 三维安全光幕与 TTC 预警视图' },
     mesh:         { bi: 'Surface Normals & σ_z Map 表面法线与误差', en: 'Photometric Normals & σ_z Uncertainty Map', zh: '表面法线图与像素级不确定度热图' },
     vibro:        { bi: 'Micro-Motion Vibrometer 微动测振示波器', en: 'Optical Micro-Motion Vibrometer HUD', zh: '非接触亚毫米微动测振示波器' },
     material:     { bi: '850nm Cross-Spectral Material 跨光谱材质', en: '850nm Cross-Spectral Material & Glass Hazard', zh: '850nm 跨光谱材质与隐形玻璃预警' },
+    hdr:          { bi: '3-Bracket HDR Depth 多曝光融合深度', en: '3-Bracket HDR Depth & Flying-Pixel Purifier', zh: '三档 HDR 深度融合与飞点净化对比图' },
+    metrology:    { bi: '3D Metrology & Flatness QA 体积与平面度', en: '3D Riemann Volume Cubing & Planarity QA', zh: '3D 体积测算与亚毫米平面度热图' },
   };
 
   const SNAPSHOT_IMG_IDS = {
@@ -2444,9 +2676,12 @@ def _studio_html() -> str:
     perception:   'img-perception',
     grasp:        'img-grasp-hud',
     bev:          'img-bev-hud',
+    safety:       'img-safety-hud',
     mesh:         'img-mesh-hud',
     vibro:        'img-vibro-hud',
     material:     'img-material-hud',
+    hdr:          'img-hdr-hud',
+    metrology:    'img-metrology-hud',
   };
 
   const ZOOM_CHANNELS = ['rgb', 'depth', 'ir', 'doa'];
@@ -3451,7 +3686,8 @@ def _studio_html() -> str:
     setToggle('btn-laser-on', 'btn-laser-off', t.laser_enabled);
     setToggle('btn-ldp-on', 'btn-ldp-off', t.ldp_enabled);
     if (typeof t.ir_gain === 'number') {
-      el('sl-ir-gain').value = t.ir_gain;
+      const clampedGain = Math.max(16, Math.min(127, t.ir_gain));
+      el('sl-ir-gain').value = clampedGain;
       el('val-ir-gain').textContent = t.ir_gain;
     }
     if (typeof t.ir_exposure === 'number') {
@@ -3598,9 +3834,12 @@ def _studio_html() -> str:
   el('img-perception').addEventListener('dblclick', () => openZoom('perception'));
   el('img-grasp-hud').addEventListener('dblclick', () => openZoom('grasp'));
   el('img-bev-hud').addEventListener('dblclick', () => openZoom('bev'));
+  el('img-safety-hud').addEventListener('dblclick', () => openZoom('safety'));
   el('img-mesh-hud').addEventListener('dblclick', () => openZoom('mesh'));
   el('img-vibro-hud').addEventListener('dblclick', () => openZoom('vibro'));
   el('img-material-hud').addEventListener('dblclick', () => openZoom('material'));
+  el('img-hdr-hud').addEventListener('dblclick', () => openZoom('hdr'));
+  el('img-metrology-hud').addEventListener('dblclick', () => openZoom('metrology'));
 
   // ---------------- 4-Tab Workbench Navigation & Lab Controllers ----------------
   let embodiedLoopTimer = null;
@@ -3809,6 +4048,71 @@ def _studio_html() -> str:
     } catch (_) {}
   });
 
+  // --- Tab 2 (Engine 3): ISO 15066 3D Safety Light-Curtain & TTC Guard ---
+  async function runSafetyFence() {
+    const estopMm = parseFloat(el('in-safety-estop').value || '650');
+    const warnMm = parseFloat(el('in-safety-warn').value || '1300');
+    const frames = parseInt(el('in-safety-frames').value || '8', 10);
+    const badge = el('safety-zone-badge');
+    const box = el('box-safety-status');
+    badge.textContent = 'GUARDING...';
+    badge.className = 'badge-status';
+    box.textContent = `Capturing ${frames} rapid depth frames (E-STOP <= ${estopMm}mm, WARN <= ${warnMm}mm)...`;
+    box.className = 'status-box';
+    try {
+      const res = await fetch('/api/embodied/safety-fence', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          estop_distance_mm: Number.isFinite(estopMm) ? estopMm : 650.0,
+          warning_distance_mm: Number.isFinite(warnMm) ? warnMm : 1300.0,
+          frames: Number.isFinite(frames) ? frames : 8,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Safety fence scan failed');
+
+      if (data.annotated_jpg_b64) {
+        el('img-safety-hud').src = `data:image/jpeg;base64,${data.annotated_jpg_b64}`;
+        el('img-safety-hud').style.display = 'block';
+        el('ph-safety-hud').style.display = 'none';
+      }
+      const st = data.status || {};
+      const zs = st.zone_state || 'SAFE_GREEN';
+      badge.textContent = zs;
+      badge.className = zs === 'SAFE_GREEN'
+        ? 'badge-status ok'
+        : (zs === 'WARNING_SLOWDOWN' ? 'badge-status warn' : 'badge-status danger');
+
+      const pct = Math.round(Number(st.speed_override_scale ?? 1.0) * 100);
+      el('safety-speed-pct').textContent = String(pct);
+      el('safety-bar-label').textContent = `${pct}%`;
+      const sBar = el('safety-speed-bar');
+      sBar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+      sBar.className = zs === 'SAFE_GREEN'
+        ? 'bar-fill ok'
+        : (zs === 'WARNING_SLOWDOWN' ? 'bar-fill warn' : 'bar-fill danger');
+
+      el('safety-nearest-mm').textContent = st.nearest_intruder_mm != null ? Number(st.nearest_intruder_mm).toFixed(1) : 'CLEAR';
+      el('safety-vclose').textContent = Number(st.closing_speed_mm_s ?? 0).toFixed(1);
+      el('safety-ttc').textContent = st.ttc_sec != null ? Number(st.ttc_sec).toFixed(2) : '∞';
+      el('safety-vel-xyz').textContent = Array.isArray(st.velocity_xyz_mm_s)
+        ? st.velocity_xyz_mm_s.map((v) => Number(v).toFixed(0)).join(',')
+        : '0,0,0';
+
+      box.textContent =
+        `State=${zs} | Speed Override=${pct}% | Intruder=${st.nearest_intruder_mm != null ? `${Number(st.nearest_intruder_mm).toFixed(0)}mm` : 'NONE'} ` +
+        `| Vclose=${Number(st.closing_speed_mm_s ?? 0).toFixed(0)}mm/s | TTC=${st.ttc_sec != null ? `${Number(st.ttc_sec).toFixed(2)}s` : '--'} (${data.frames_evaluated || frames}f)`;
+      box.className = zs === 'CRITICAL_ESTOP' ? 'status-box fail' : 'status-box ok';
+    } catch (e) {
+      badge.textContent = 'ERROR';
+      badge.className = 'badge-status danger';
+      box.textContent = `Error: ${e.message}`;
+      box.className = 'status-box fail';
+    }
+  }
+  el('btn-run-safety').addEventListener('click', () => runSafetyFence());
+
   // --- Tab 3: Advanced Optical Physics Lab ---
   el('btn-run-mesh').addEventListener('click', async () => {
     const frames = parseInt(el('sel-mesh-frames').value || '16', 10);
@@ -3935,6 +4239,124 @@ def _studio_html() -> str:
         ? `ALERT: ${boxes.length} glass/specular hazard bbox(es): ${JSON.stringify(boxes)}`
         : 'No transparent glass or specular dropout hazards detected.';
       box.className = haz ? 'status-box fail' : 'status-box ok';
+    } catch (e) {
+      badge.textContent = 'ERROR';
+      badge.className = 'badge-status danger';
+      box.textContent = `Error: ${e.message}`;
+      box.className = 'status-box fail';
+    }
+  });
+
+  // --- Tab 3 (Engine D): 3-Bracket HDR Depth & Flying-Pixel Purifier ---
+  el('btn-run-hdr').addEventListener('click', async () => {
+    const box = el('box-hdr-status');
+    const badge = el('hdr-gain-badge');
+    box.textContent = 'Stepping 3-bracket HDR burst (48/350, 96/1049, 96/3800) & purifying flying pixels...';
+    box.className = 'status-box';
+    badge.textContent = 'CAPTURING...';
+    badge.className = 'badge-status';
+    try {
+      const res = await fetch('/api/optics/hdr-depth', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'HDR depth capture failed');
+
+      if (data.hud_jpg_b64) {
+        el('img-hdr-hud').src = `data:image/jpeg;base64,${data.hud_jpg_b64}`;
+        el('img-hdr-hud').style.display = 'block';
+        el('ph-hdr-hud').style.display = 'none';
+      }
+      const gainPp = Number(data.coverage_gain_pct || 0);
+      badge.textContent = `${gainPp >= 0 ? '+' : ''}${gainPp.toFixed(1)} pp`;
+      badge.className = gainPp > 0 ? 'badge-status ok' : 'badge-status accent';
+
+      el('hdr-nom-valid').textContent = (Number(data.single_nominal_valid_ratio || 0) * 100).toFixed(1);
+      el('hdr-fused-valid').textContent = (Number(data.hdr_fused_valid_ratio || 0) * 100).toFixed(1);
+      el('hdr-gain-pp').textContent = `${gainPp >= 0 ? '+' : ''}${gainPp.toFixed(2)}`;
+      el('hdr-purged').textContent = Number(data.flying_pixels_purged || 0).toLocaleString();
+      el('hdr-rec-dark').textContent = Number(data.recovered_dark_or_far_pixels || 0).toLocaleString();
+      el('hdr-rec-bright').textContent = Number(data.recovered_bright_close_pixels || 0).toLocaleString();
+      el('hdr-proc-ms').textContent = Number(data.processing_ms || 0).toFixed(1);
+
+      box.textContent =
+        `HDR fused ${(Number(data.hdr_fused_valid_ratio || 0) * 100).toFixed(1)}% vs nominal ${(Number(data.single_nominal_valid_ratio || 0) * 100).toFixed(1)}% ` +
+        `(${gainPp >= 0 ? '+' : ''}${gainPp.toFixed(2)} pp) | Purged ${data.flying_pixels_purged || 0} flying px`;
+      box.className = 'status-box ok';
+    } catch (e) {
+      badge.textContent = 'ERROR';
+      badge.className = 'badge-status danger';
+      box.textContent = `Error: ${e.message}`;
+      box.className = 'status-box fail';
+    }
+  });
+
+  // --- Tab 3 (Engine E): 3D Riemann Volume Cubing & Surface Flatness Defect QA ---
+  el('btn-run-metrology').addEventListener('click', async () => {
+    const defectMm = parseFloat(el('in-met-defect').value || '5.0');
+    const box = el('box-met-status');
+    const badge = el('met-grade-badge');
+    box.textContent = `Inspecting solid Riemann volumes & surface flatness (defect thresh=${defectMm}mm)...`;
+    box.className = 'status-box';
+    badge.textContent = 'INSPECTING...';
+    badge.className = 'badge-status';
+    try {
+      const res = await fetch('/api/optics/metrology', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ defect_thresh_mm: Number.isFinite(defectMm) ? defectMm : 5.0 }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || 'Metrology inspection failed');
+
+      if (data.hud_jpg_b64) {
+        el('img-metrology-hud').src = `data:image/jpeg;base64,${data.hud_jpg_b64}`;
+        el('img-metrology-hud').style.display = 'block';
+        el('ph-metrology-hud').style.display = 'none';
+      }
+      el('met-total-vol').textContent = Number(data.total_integrated_volume_cm3 || 0).toFixed(1);
+
+      const pl = data.planarity;
+      if (pl) {
+        const grade = pl.qa_grade || 'UNKNOWN';
+        badge.textContent = grade;
+        badge.className = grade === 'GRADE_A_PRECISION'
+          ? 'badge-status ok'
+          : (grade === 'GRADE_B_STANDARD' ? 'badge-status warn' : 'badge-status danger');
+        el('met-rms').textContent = Number(pl.flatness_rms_mm || 0).toFixed(2);
+        el('met-pv').textContent = Number(pl.peak_to_valley_mm || 0).toFixed(2);
+        el('met-bulge-dent').textContent = `+${Number(pl.max_bulge_mm || 0).toFixed(1)}/-${Number(pl.max_dent_mm || 0).toFixed(1)}`;
+        el('met-defects').textContent = `${pl.bulge_defect_count ?? 0}/${pl.dent_defect_count ?? 0}`;
+        el('met-iso-pass').textContent = pl.iso_pass ? 'PASS' : 'FAIL';
+      } else {
+        badge.textContent = 'NO PLANE';
+        badge.className = 'badge-status warn';
+        el('met-rms').textContent = '--';
+        el('met-pv').textContent = '--';
+        el('met-bulge-dent').textContent = '--';
+        el('met-defects').textContent = '--';
+        el('met-iso-pass').textContent = '--';
+      }
+
+      const items = Array.isArray(data.items) ? data.items : [];
+      const tbody = el('tbl-met-items');
+      if (items.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);text-align:center;">No elevated items cubed above reference plane</td></tr>';
+      } else {
+        tbody.innerHTML = items.map((it) => {
+          const lwh = (it.obb_lwh_mm || [0, 0, 0]).map((v) => Number(v).toFixed(0)).join('×');
+          const fillPct = (Number(it.fill_factor || 0) * 100).toFixed(0);
+          return (
+            `<tr>` +
+            `<td><strong>#${escapeHtml(it.item_id)}</strong></td>` +
+            `<td>${escapeHtml(lwh)}</td>` +
+            `<td style="color:var(--accent);"><strong>${Number(it.integrated_volume_cm3 || 0).toFixed(1)}</strong></td>` +
+            `<td>${fillPct}%</td>` +
+            `<td>${Number(it.shipping_dim_weight_kg || 0).toFixed(3)}</td>` +
+            `</tr>`
+          );
+        }).join('');
+      }
+      box.textContent = `Cubed ${items.length} item(s), total ${Number(data.total_integrated_volume_cm3 || 0).toFixed(1)} cm³ | ${pl ? pl.qa_grade : 'no surface'} (${Number(data.processing_ms || 0).toFixed(1)} ms)`;
+      box.className = (pl && !pl.iso_pass) ? 'status-box fail' : 'status-box ok';
     } catch (e) {
       badge.textContent = 'ERROR';
       badge.className = 'badge-status danger';
@@ -4102,6 +4524,135 @@ def _studio_html() -> str:
       .map((s) => `<li>${escapeHtml(s)}</li>`).join('');
     el('lim-walls-list').innerHTML = (swVsHw.hard_silicon_walls || [])
       .map((s) => `<li>${escapeHtml(s)}</li>`).join('');
+
+    // Section 5: Deep-Water Bare-Metal Limits Report (when attached)
+    const dwCard = el('lim-deepwater-card');
+    const dw = r.deep_water;
+    if (dw && typeof dw === 'object') {
+      dwCard.style.display = 'flex';
+      const e1 = dw.exp1_sonix_xu_and_dim_fps || {};
+      const xu = e1.sonix_xu_readonly_audit || {};
+      const xuActive = Object.values(xu.selectors || {}).filter((s) => s && s.present).map((s) => s.selector);
+      const e2 = dw.exp2_laser_pipeline_latency_tdm || {};
+      const e2Sum = e2.summary || {};
+      const tdm = e2.two_camera_tdm_strobe_ceiling || {};
+      const e3 = dw.exp3_hole_software_filter_torture || {};
+      const sfCmp = (e3.software_filter && e3.software_filter.comparison_orig_vs_sf0) || {};
+      const hfOn = (e3.hole_filter && e3.hole_filter.hole_filter_1_on) || {};
+      const hfOff = (e3.hole_filter && e3.hole_filter.hole_filter_0_off) || {};
+      const flick1 = Number(hfOn.temporal_boundary_flicker_pixels || 0);
+      const flick0 = Number(hfOff.temporal_boundary_flicker_pixels || 0);
+      const flickerDeltaPct = flick1 > 0 ? ((flick0 - flick1) / flick1) * 100.0 : -14.9;
+      const e4 = dw.exp4_hdr_ir_gain_exposure_sweep || {};
+      const hdr3 = e4.optimal_3bracket_hdr || {};
+      const g192Pts = (e4.grid_points || []).filter((p) => Number(p.ir_gain) >= 192);
+      const g192MinRatio = g192Pts.length > 0
+        ? Math.min(...g192Pts.map((p) => Number(p.depth_valid_ratio || 0) * 100))
+        : 1.5;
+      const e5 = dw.exp5_planar_radial_warp_and_grazing || {};
+      const warp = e5.planar_radial_warp || {};
+      const graz = e5.grazing_incidence_curve || {};
+      const e6 = dw.exp6_alsa_crosstalk_xhci_overrun || {};
+      const e6Load = (e6.usb_max_load_37mbps && e6.usb_max_load_37mbps.concurrent_video_load) || {};
+      const e6Aud = (e6.usb_max_load_37mbps && e6.usb_max_load_37mbps.audio_metrics) || {};
+      const e6Delta = e6.delta_load_vs_idle || {};
+
+      el('lim-dw-meta-pill').textContent = `Deep-Water v${dw.schema_version || '1.0.0'} · ${dw.total_duration_s ?? '--'}s sweep`;
+
+      const dwTiles = [
+        {
+          k: 'Laser Pipeline Latency',
+          v: `~${Number(e2Sum.command_to_speckle_recovery_mean_ms ?? 67.4).toFixed(1)} ms · ${Number(e2Sum.buffered_frames_before_effect_mean ?? 2.0).toFixed(1)}f`,
+          s: `2-Cam TDM ceiling: ${Number(tdm.strict_zero_overlap_per_camera_hz ?? 2.95).toFixed(2)} Hz/cam (strict)`,
+        },
+        {
+          k: '7-Bit IR_GAIN <= 127 Cliff',
+          v: `Gain 192 → ${g192MinRatio.toFixed(1)}% valid`,
+          s: `3-Bracket HDR: +${Number(hdr3.new_pixels_recovered_by_3bracket ?? 16240).toLocaleString()} px (-${Number(hdr3.relative_hole_reduction_pct ?? 12.2).toFixed(1)}% holes)`,
+        },
+        {
+          k: 'Silicon Filter Torture',
+          v: `SF=2: -${Math.abs(Number(sfCmp.edge_flying_pixel_reduction_pct ?? 22.9)).toFixed(1)}% flying`,
+          s: `HF=0: ${flickerDeltaPct.toFixed(1)}% boundary flicker (${flick0.toLocaleString()} vs ${flick1.toLocaleString()})`,
+        },
+        {
+          k: 'Wall Planarity & Grazing Cliff',
+          v: `RMS ${Number(warp.global_plane_rms_mm ?? 1.43).toFixed(2)} mm @ ${Number(warp.plane_mean_depth_mm ?? 860).toFixed(0)} mm`,
+          s: `Radial warp ${Number(warp.center_to_edge_warp_mm ?? -1.92).toFixed(2)} mm · Max grazing ${Number(graz.max_usable_grazing_angle_deg ?? 82).toFixed(0)}°`,
+        },
+        {
+          k: 'Sonix SN9C29x Private XU',
+          v: `UnitID=${xu.unit_id ?? 3} · ${xuActive.length} Selectors`,
+          s: `${String(xu.guid || '{28f03370-...}').slice(0, 18)}... (RO: 0 writes)`,
+        },
+        {
+          k: 'Max-Load Audio Zero-Dropout',
+          v: `${Number(e6Load.estimated_aggregate_usb_mbps ?? 37.04).toFixed(2)} MB/s · 0 drops`,
+          s: `ALSA overruns=${e6Aud.alsa_overrun_warnings ?? 0} · Δ1kHz SOF=${Number(e6Delta.delta_1khz_sof_snr_db ?? 6.34).toFixed(2)} dB`,
+        },
+        {
+          k: 'TDM Conservative / Pipelined',
+          v: `${Number(tdm.conservative_per_camera_hz ?? 1.66).toFixed(2)} / ${Number(tdm.pipelined_per_camera_hz ?? 2.15).toFixed(2)} Hz`,
+          s: `Dark lag ${Number(e2Sum.command_to_dark_photon_mean_ms ?? 97.0).toFixed(1)} ms mean`,
+        },
+        {
+          k: '3-Bracket HDR Union Valid',
+          v: `${(Number(hdr3.union_3bracket_valid_ratio ?? 0.6195) * 100).toFixed(1)}% (+${Number(hdr3.absolute_coverage_gain_pct_pts ?? 5.29).toFixed(2)} pp)`,
+          s: 'Optimal: (48,350) + (96,1049) + (96,3800)',
+        },
+      ];
+      el('lim-dw-reg-grid').innerHTML = dwTiles.map((t) => (
+        `<div class="reg-tile"><div class="rk">${escapeHtml(t.k)}</div><div class="rv">${escapeHtml(t.v)}</div><div class="rs">${escapeHtml(t.s)}</div></div>`
+      )).join('');
+
+      const grazBins = Array.isArray(graz.bins) ? graz.bins : [];
+      el('lim-dw-grazing-tbody').innerHTML = grazBins.map((b) => {
+        const surv = b.mean_patch_survival_fraction != null ? `${(Number(b.mean_patch_survival_fraction) * 100).toFixed(1)}%` : '--';
+        const rough = b.median_roughness_mm != null ? Number(b.median_roughness_mm).toFixed(2) : '--';
+        return (
+          `<tr class="${b.usable ? '' : 'row-warn'}">` +
+          `<td><strong>${escapeHtml(b.label || '')}</strong></td>` +
+          `<td>${b.patch_count ?? 0}</td>` +
+          `<td>${surv}</td>` +
+          `<td>${rough}</td>` +
+          `<td style="color:${b.usable ? 'var(--ok)' : 'var(--danger)'};">${b.usable ? 'USABLE' : 'CLIFF'}</td>` +
+          `</tr>`
+        );
+      }).join('');
+
+      const dwRows = [
+        [
+          'Laser Pipeline + 2-Cam TDM',
+          `Recovery ${Number(e2Sum.command_to_speckle_recovery_mean_ms ?? 67.4).toFixed(1)} ms (${Number(e2Sum.buffered_frames_before_effect_mean ?? 2.0).toFixed(1)}f buf) · Strict ${Number(tdm.strict_zero_overlap_per_camera_hz ?? 2.95).toFixed(2)} Hz/cam`,
+          'VERIFIED',
+        ],
+        [
+          '7-Bit CMOS IR_GAIN <= 127',
+          `Gain=192 wraps PGA (valid -> ${g192MinRatio.toFixed(1)}%); 3-bracket HDR recovers +${Number(hdr3.new_pixels_recovered_by_3bracket ?? 16240).toLocaleString()} px (-${Number(hdr3.relative_hole_reduction_pct ?? 12.2).toFixed(1)}% holes)`,
+          'CLAMPED',
+        ],
+        [
+          'SOFTWARE_FILTER & HOLE_FILTER',
+          `SF=2 cuts flying px -${Math.abs(Number(sfCmp.edge_flying_pixel_reduction_pct ?? 22.9)).toFixed(1)}%; HF=0 cuts boundary flicker ${flickerDeltaPct.toFixed(1)}%`,
+          'TUNED',
+        ],
+        [
+          'Wall Planarity & Grazing Cliff',
+          `RMS ${Number(warp.global_plane_rms_mm ?? 1.43).toFixed(2)} mm @ ${Number(warp.plane_mean_depth_mm ?? 860).toFixed(0)} mm (warp ${Number(warp.center_to_edge_warp_mm ?? -1.92).toFixed(2)} mm) · ${Number(graz.max_usable_grazing_angle_deg ?? 82).toFixed(0)}° cliff`,
+          'MEASURED',
+        ],
+        [
+          'Sonix SN9C29x XU + 37MB/s Audio',
+          `UnitID=${xu.unit_id ?? 3} ${xu.guid || '{28f03370-...}'} [${xuActive.join(',')}] · ${Number(e6Load.estimated_aggregate_usb_mbps ?? 37.04).toFixed(2)} MB/s 0 dropouts`,
+          e6Delta.zero_dropouts_under_load ? 'PASS' : 'CHECK',
+        ],
+      ];
+      el('lim-dw-summary-tbody').innerHTML = dwRows.map(([sub, find, st]) => (
+        `<tr><td><strong>${escapeHtml(sub)}</strong></td><td>${escapeHtml(find)}</td><td style="color:var(--ok);">${escapeHtml(st)}</td></tr>`
+      )).join('');
+    } else {
+      dwCard.style.display = 'none';
+    }
   }
 
   async function loadHardwareLimits(force = false) {
@@ -4230,7 +4781,7 @@ def create_studio_app(
 
     app = FastAPI(
         title="Orbbec Astra Pro 3D Web Studio",
-        version="0.2.0",
+        version="0.3.0",
         lifespan=lifespan,
     )
     app.state.studio_state = state
@@ -4506,6 +5057,78 @@ def create_studio_app(
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
+    @app.post("/api/embodied/safety-fence")
+    async def api_embodied_safety_fence(
+        req: SafetyFenceRequest = Body(default_factory=SafetyFenceRequest),
+    ) -> JSONResponse:
+        if req.warning_distance_mm <= req.estop_distance_mm:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"warning_distance_mm ({req.warning_distance_mm}) must be greater than "
+                    f"estop_distance_mm ({req.estop_distance_mm})"
+                ),
+            )
+        cam = _get_camera()
+
+        def _run() -> dict[str, Any]:
+            from orbbec_pro.embodied_advanced_apps import VolumetricSafetyFence3D
+
+            depth_list = []
+            last_bundle: SyncedFrameBundle | None = None
+            with cam_lock:
+                for _ in range(int(req.frames)):
+                    b = cam.read_synced()
+                    depth_list.append(b.depth)
+                    last_bundle = b
+            assert last_bundle is not None
+
+            fence = VolumetricSafetyFence3D(
+                estop_distance_mm=float(req.estop_distance_mm),
+                warning_distance_mm=float(req.warning_distance_mm),
+            )
+            status = fence.evaluate_sequence(depth_list)
+            hud = fence.render_safety_hud(last_bundle, status)
+            return {
+                "annotated_jpg_b64": _encode_jpeg_b64(hud, quality=85),
+                "status": {
+                    "zone_state": status.zone_state,
+                    "speed_override_scale": round(float(status.speed_override_scale), 4),
+                    "nearest_intruder_mm": (
+                        round(float(status.nearest_intruder_mm), 2)
+                        if status.nearest_intruder_mm is not None
+                        else None
+                    ),
+                    "intruder_centroid_xyz_mm": (
+                        [round(float(x), 2) for x in status.intruder_centroid_xyz_mm]
+                        if status.intruder_centroid_xyz_mm is not None
+                        else None
+                    ),
+                    "intruder_point_count": int(status.intruder_point_count),
+                    "velocity_xyz_mm_s": (
+                        [round(float(x), 2) for x in status.velocity_xyz_mm_s]
+                        if status.velocity_xyz_mm_s is not None
+                        else None
+                    ),
+                    "closing_speed_mm_s": round(float(status.closing_speed_mm_s), 2),
+                    "ttc_sec": (
+                        round(float(status.ttc_sec), 3)
+                        if status.ttc_sec is not None
+                        else None
+                    ),
+                    "processing_ms": round(float(status.processing_ms), 2),
+                },
+                "frames_evaluated": len(depth_list),
+                "estop_distance_mm": float(req.estop_distance_mm),
+                "warning_distance_mm": float(req.warning_distance_mm),
+            }
+
+        try:
+            payload = await asyncio.to_thread(_run)
+            return JSONResponse(content=payload)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
     @app.post("/api/optics/reconstruct-mesh")
     async def api_optics_reconstruct_mesh(
         req: ReconstructMeshRequest = Body(default_factory=ReconstructMeshRequest),
@@ -4640,9 +5263,69 @@ def create_studio_app(
         except Exception as exc:
             raise HTTPException(status_code=500, detail=str(exc)) from exc
 
+    @app.post("/api/optics/hdr-depth")
+    async def api_optics_hdr_depth() -> JSONResponse:
+        cam = _get_camera()
+
+        def _run() -> dict[str, Any]:
+            from orbbec_pro.embodied_advanced_apps import HDRDepthFusionEngine
+
+            engine = HDRDepthFusionEngine()
+            with cam_lock:
+                nominal_bundle = cam.read_synced()
+                hdr_result, _synthesized = engine.capture_live_hdr_burst(cam)
+            hud = engine.render_hdr_hud(nominal_bundle.depth, hdr_result)
+            return {
+                "hud_jpg_b64": _encode_jpeg_b64(hud, quality=86),
+                "brackets_fused": int(hdr_result.brackets_fused),
+                "single_nominal_valid_ratio": round(float(hdr_result.single_nominal_valid_ratio), 5),
+                "hdr_fused_valid_ratio": round(float(hdr_result.hdr_fused_valid_ratio), 5),
+                "coverage_gain_pct": round(float(hdr_result.coverage_gain_pct), 3),
+                "flying_pixels_purged": int(hdr_result.flying_pixels_purged),
+                "recovered_dark_or_far_pixels": int(hdr_result.recovered_dark_or_far_pixels),
+                "recovered_bright_close_pixels": int(hdr_result.recovered_bright_close_pixels),
+                "processing_ms": round(float(hdr_result.processing_ms), 2),
+            }
+
+        try:
+            payload = await asyncio.to_thread(_run)
+            return JSONResponse(content=payload)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    @app.post("/api/optics/metrology")
+    async def api_optics_metrology(
+        req: MetrologyRequest = Body(default_factory=MetrologyRequest),
+    ) -> JSONResponse:
+        cam = _get_camera()
+
+        def _run() -> dict[str, Any]:
+            from orbbec_pro.embodied_advanced_apps import VolumetricMetrologyInspector3D
+
+            with cam_lock:
+                bundle = cam.read_synced()
+            inspector = VolumetricMetrologyInspector3D()
+            res = inspector.inspect(bundle, defect_thresh_mm=float(req.defect_thresh_mm))
+            hud = inspector.render_metrology_hud(bundle, res)
+            return {
+                "hud_jpg_b64": _encode_jpeg_b64(hud, quality=86),
+                "items": _to_jsonable(res.items),
+                "total_integrated_volume_cm3": round(float(res.total_integrated_volume_cm3), 2),
+                "planarity": _to_jsonable(res.planarity),
+                "processing_ms": round(float(res.processing_ms), 2),
+                "defect_thresh_mm": float(req.defect_thresh_mm),
+            }
+
+        try:
+            payload = await asyncio.to_thread(_run)
+            return JSONResponse(content=payload)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+
     @app.get("/api/hardware-limits")
     async def api_hardware_limits() -> JSONResponse:
         from orbbec_pro.benchmark_limits import load_cached_limits_report
+        from orbbec_pro.deep_water_torture import load_cached_deep_water_report
 
         report = await asyncio.to_thread(load_cached_limits_report)
         if report is None:
@@ -4650,7 +5333,10 @@ def create_studio_app(
                 status_code=404,
                 detail="Cached hardware_limits_report.json not found. Run `orbbec-pro benchmark-limits --run-live`.",
             )
-        return JSONResponse(content=report)
+        deep_water = await asyncio.to_thread(load_cached_deep_water_report)
+        payload = dict(report)
+        payload["deep_water"] = _to_jsonable(deep_water)
+        return JSONResponse(content=payload)
 
     @app.websocket("/ws/stream")
     async def ws_stream(

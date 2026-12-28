@@ -175,24 +175,29 @@ def test_live_active_vs_passive_ir_and_clean_release() -> None:
         assert active_ir.ir_u16.shape == (480, 640)
         assert passive_ir.ir_u16.shape == (480, 640)
 
+        import cv2
+
         active_grad = _high_freq_speckle_energy(active_ir.ir_u16)
         passive_grad = _high_freq_speckle_energy(passive_ir.ir_u16)
-        active_std = float(active_ir.ir_u16.astype(np.float32).std())
-        passive_std = float(passive_ir.ir_u16.astype(np.float32).std())
+        act_f = active_ir.ir_u16.astype(np.float32)
+        pas_f = passive_ir.ir_u16.astype(np.float32)
+        # High-pass speckle std removes low-frequency room/window daylight illumination shading
+        active_hp_std = float((act_f - cv2.GaussianBlur(act_f, (7, 7), 1.5)).std())
+        passive_hp_std = float((pas_f - cv2.GaussianBlur(pas_f, (7, 7), 1.5)).std())
 
         print(
-            f"\n[Active vs Passive IR] Active(laser=ON): grad={active_grad:.2f}, std={active_std:.2f}, "
-            f"mean={active_ir.ir_u16.mean():.2f} | "
-            f"Passive(laser=OFF): grad={passive_grad:.2f}, std={passive_std:.2f}, "
-            f"mean={passive_ir.ir_u16.mean():.2f} | ratio={active_grad / max(passive_grad, 1e-6):.1f}x"
+            f"\n[Active vs Passive IR] Active(laser=ON): grad={active_grad:.2f}, hp_std={active_hp_std:.2f}, "
+            f"mean={act_f.mean():.2f} | "
+            f"Passive(laser=OFF): grad={passive_grad:.2f}, hp_std={passive_hp_std:.2f}, "
+            f"mean={pas_f.mean():.2f} | ratio={active_grad / max(passive_grad, 1e-6):.1f}x"
         )
 
-        # Active laser speckle must have dramatically higher local spatial gradient & variance
+        # Active laser speckle must have dramatically higher local spatial gradient & high-pass variance
         assert active_grad > passive_grad * 3.0, (
             f"Expected active speckle gradient ({active_grad:.2f}) >> passive ({passive_grad:.2f})"
         )
-        assert active_std > passive_std * 2.0, (
-            f"Expected active IR std ({active_std:.2f}) >> passive ({passive_std:.2f})"
+        assert active_hp_std > passive_hp_std * 2.0, (
+            f"Expected active high-pass speckle std ({active_hp_std:.2f}) >> passive ({passive_hp_std:.2f})"
         )
 
         # Verify laser was restored ON and Depth stream still works seamlessly

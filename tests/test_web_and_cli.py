@@ -97,8 +97,8 @@ class FakeAstraProCamera:
         self.ir_enabled = True
         self.ir_resolution = (1280, 1024)
         self.ir_fps = 30
-        self.ir_gain = 200
-        self.ir_exposure = 1200
+        self.ir_gain = 96
+        self.ir_exposure = 1049
         self.frame_idx = 0
 
     def start(self) -> None:
@@ -340,6 +340,7 @@ def fake_perception_module(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_studio_index_and_telemetry() -> None:
     cam = FakeAstraProCamera()
     app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
+    assert app.version == "0.3.0"
     with TestClient(app) as client:
         assert cam.is_running is True
 
@@ -356,6 +357,12 @@ def test_studio_index_and_telemetry() -> None:
         assert 'id="btn-glossary"' in r_home.text
         assert 'id="glossary-modal"' in r_home.text
         assert 'id="glossary-search"' in r_home.text
+        assert 'id="sl-ir-gain" type="range" min="16" max="127" step="1" value="96"' in r_home.text
+        assert 'id="val-ir-gain" class="val">96</span>' in r_home.text
+        assert 'id="btn-run-safety"' in r_home.text
+        assert 'id="btn-run-hdr"' in r_home.text
+        assert 'id="btn-run-metrology"' in r_home.text
+        assert 'id="lim-deepwater-card"' in r_home.text
         for tip_key in (
             "fps", "pts", "ctr", "valid", "skew", "mode",
             "density", "denoise", "colormode", "ptsize",
@@ -364,9 +371,9 @@ def test_studio_index_and_telemetry() -> None:
             "irgain", "irexp", "micgain",
             "ircompare", "liveness", "body3d", "telemetry",
             "tab_studio", "tab_embodied", "tab_optics", "tab_limits",
-            "emb_grasp", "emb_nav", "emb_vla",
-            "opt_mesh", "opt_vibro", "opt_material",
-            "lim_tri", "lim_usb", "lim_sigma",
+            "emb_grasp", "emb_nav", "emb_vla", "emb_safety",
+            "opt_mesh", "opt_vibro", "opt_material", "opt_hdr", "opt_metrology",
+            "lim_tri", "lim_usb", "lim_sigma", "lim_deepwater",
         ):
             assert f'data-tip="{tip_key}"' in r_home.text, f"Missing data-tip={tip_key}"
         assert 'id="workbench-tabs"' in r_home.text
@@ -404,7 +411,7 @@ def test_studio_control_endpoint(fake_audio_module: dict[str, Any]) -> None:
                 "precision": "1mm",
                 "ir_enabled": False,
                 "ir_resolution": "1280x1024",
-                "ir_gain": 350,
+                "ir_gain": 112,
                 "ir_exposure": 2500,
                 "mic_gain_db": 32.5,
             },
@@ -420,11 +427,20 @@ def test_studio_control_endpoint(fake_audio_module: dict[str, Any]) -> None:
         assert cam.ir_fps == 30
         assert body["applied"]["ir_resolution"] == [1280, 1024]
         assert body["telemetry"]["extra"]["ir_resolution"] == [1280, 1024]
-        assert cam.ir_gain == 350
+        assert cam.ir_gain == 112
         assert cam.ir_exposure == 2500
         assert fake_audio_module["gain_db"] == 32.5
         assert body["telemetry"]["laser_enabled"] is False
-        assert body["telemetry"]["ir_gain"] == 350
+        assert body["telemetry"]["ir_gain"] == 112
+
+        # 7-bit CMOS PGA register protection: ir_gain >= 128 must be rejected with 422
+        res_blackout = client.post("/api/control", json={"ir_gain": 192})
+        assert res_blackout.status_code == 422
+        assert cam.ir_gain == 112
+        res_wrap = client.post("/api/control", json={"ir_gain": 128})
+        assert res_wrap.status_code == 422
+        res_zero = client.post("/api/control", json={"ir_gain": 0})
+        assert res_zero.status_code == 422
 
         res_res = client.post("/api/control", json={"ir_resolution": "640x480"})
         assert res_res.status_code == 200
@@ -554,9 +570,19 @@ def test_cli_help_and_parser() -> None:
         ["reconstruct-mesh", "--frames", "12", "--stride", "2", "--out-obj", "m.obj", "--out-normals", "n.png"],
         ["vibrometer", "--frames", "60", "--out", "v.png", "--json"],
         ["spectral-material", "--out", "s.png", "--json"],
+        ["deep-water-limits", "--cached", "--json"],
+        ["deep-water-limits", "--run-live"],
+        ["hdr-depth", "--out", "output/hdr_depth.png", "--json"],
+        ["safety-fence", "--frames", "8", "--estop-mm", "650.0", "--warn-mm", "1300.0", "--out", "output/safety_fence.png", "--json"],
+        ["metrology-qa", "--defect-mm", "5.0", "--out", "output/metrology_qa.png", "--json"],
     ):
         ns = parser.parse_args(cmd)
         assert ns.command == cmd[0]
+
+    # Verify exact total subcommand count is 18
+    sub_actions = [a for a in parser._actions if hasattr(a, "choices") and isinstance(a.choices, dict)]
+    assert len(sub_actions) == 1
+    assert len(sub_actions[0].choices) == 18
 
     with pytest.raises(SystemExit) as exc_info:
         main(["--help"])
@@ -670,12 +696,185 @@ def test_studio_hardware_limits_endpoint(monkeypatch: pytest.MonkeyPatch) -> Non
         assert "usb_bus_matrix" in data
         assert "depth_precision_curve" in data
         assert "embodied_ai_verdict" in data
+        assert "deep_water" in data
+        dw = data["deep_water"]
+        assert dw is not None
+        assert "exp1_sonix_xu_and_dim_fps" in dw
+        assert "exp2_laser_pipeline_latency_tdm" in dw
+        assert "exp3_hole_software_filter_torture" in dw
+        assert "exp4_hdr_ir_gain_exposure_sweep" in dw
+        assert "exp5_planar_radial_warp_and_grazing" in dw
+        assert "exp6_alsa_crosstalk_xhci_overrun" in dw
+        assert "headline_summary" in dw
 
         import orbbec_pro.benchmark_limits as bl_mod
 
         monkeypatch.setattr(bl_mod, "load_cached_limits_report", lambda path=None: None)
         r_missing = client.get("/api/hardware-limits")
         assert r_missing.status_code == 404
+
+
+def test_studio_safety_fence_hdr_and_metrology_endpoints() -> None:
+    class IndustrialFakeCamera(FakeAstraProCamera):
+        def __init__(self) -> None:
+            super().__init__()
+            self.mode = "safety"
+            self.step = 0
+
+        def read_synced(self, timeout_ms: int = 1500) -> SyncedFrameBundle:
+            self.frame_idx += 1
+            self.step += 1
+            h, w = 240, 320
+            d_intr = DEFAULT_DEPTH_INTRINSICS_640X480.scaled(w, h)
+            r_intr = DEFAULT_RGB_INTRINSICS_640X480.scaled(w, h)
+            ts_ns = 3_000_000_000 + self.frame_idx * 50_000_000
+
+            if self.mode == "safety":
+                # Approaching intruder moving from 1200mm toward camera at ~800mm/s
+                depth_mm = np.full((h, w), 2800.0, dtype=np.float32)
+                z_obj = max(580.0, 1200.0 - self.step * 45.0)
+                depth_mm[90:150, 130:190] = np.float32(z_obj)
+                ir_u16 = np.full((h, w), 400, dtype=np.uint16)
+            elif self.mode == "hdr":
+                depth_mm = np.full((h, w), 1400.0, dtype=np.float32)
+                ir_u16 = np.full((h, w), 420, dtype=np.uint16)
+                if self.ir_exposure <= 400:
+                    # Low bracket recovers bright close region, misses dark far region
+                    depth_mm[20:80, 20:80] = 520.0
+                    ir_u16[20:80, 20:80] = 450
+                    depth_mm[160:220, 220:300] = 0.0
+                    ir_u16[160:220, 220:300] = 10
+                elif self.ir_exposure >= 3000:
+                    # High bracket recovers dark far region, saturates bright close region
+                    depth_mm[20:80, 20:80] = 0.0
+                    ir_u16[20:80, 20:80] = 1022
+                    depth_mm[160:220, 220:300] = 2400.0
+                    ir_u16[160:220, 220:300] = 480
+                else:
+                    # Nominal misses both extremes + has isolated flying pixels
+                    depth_mm[20:80, 20:80] = 0.0
+                    ir_u16[20:80, 20:80] = 1015
+                    depth_mm[160:220, 220:300] = 0.0
+                    ir_u16[160:220, 220:300] = 12
+                    depth_mm[120, 160] = 700.0
+                    depth_mm[122, 164] = 710.0
+            else:
+                # Metrology: flat table at 1000mm + rectangular parcel box 80mm tall
+                depth_mm = np.full((h, w), 1000.0, dtype=np.float32)
+                depth_mm[90:150, 120:200] = 920.0
+                ir_u16 = np.full((h, w), 420, dtype=np.uint16)
+
+            raw = np.clip(np.rint(depth_mm * 10.0), 0, 65535).astype(np.uint16)
+            depth = DepthFrame(
+                raw=raw,
+                depth_mm=depth_mm,
+                precision=DepthPrecision.UM_100,
+                timestamp_ns=ts_ns,
+                device_timestamp_us=ts_ns // 1000,
+                frame_index=self.frame_idx,
+                intrinsics=d_intr,
+            )
+            rgb = RGBFrame(
+                bgr=np.full((h, w, 3), 120, dtype=np.uint8),
+                timestamp_ns=ts_ns,
+                frame_index=self.frame_idx,
+                intrinsics=r_intr,
+            )
+            ir = IRFrame(
+                ir_u16=ir_u16,
+                laser_enabled=True,
+                timestamp_ns=ts_ns,
+                device_timestamp_us=ts_ns // 1000,
+                frame_index=self.frame_idx,
+            )
+            return SyncedFrameBundle(depth=depth, rgb=rgb, ir=ir, rgb_depth_skew_ms=1.0)
+
+    cam = IndustrialFakeCamera()
+    app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
+    with TestClient(app) as client:
+        # 1. ISO 15066 3D Safety Fence
+        cam.mode = "safety"
+        cam.step = 0
+        r_sf = client.post(
+            "/api/embodied/safety-fence",
+            json={"estop_distance_mm": 650.0, "warning_distance_mm": 1300.0, "frames": 6},
+        )
+        assert r_sf.status_code == 200
+        sf = r_sf.json()
+        assert len(base64.b64decode(sf["annotated_jpg_b64"])) > 500
+        st = sf["status"]
+        assert st["zone_state"] in ("SAFE_GREEN", "WARNING_SLOWDOWN", "CRITICAL_ESTOP")
+        assert 0.0 <= st["speed_override_scale"] <= 1.0
+        assert st["nearest_intruder_mm"] is not None
+        assert st["closing_speed_mm_s"] > 100.0
+        assert st["ttc_sec"] is not None
+        assert isinstance(st["velocity_xyz_mm_s"], list) and len(st["velocity_xyz_mm_s"]) == 3
+
+        # Reject invalid estop >= warning
+        r_sf_bad = client.post(
+            "/api/embodied/safety-fence",
+            json={"estop_distance_mm": 1300.0, "warning_distance_mm": 1200.0, "frames": 4},
+        )
+        assert r_sf_bad.status_code == 422
+
+        # 2. 3-Bracket HDR Depth Fusion
+        cam.mode = "hdr"
+        orig_gain, orig_exp = cam.ir_gain, cam.ir_exposure
+        r_hdr = client.post("/api/optics/hdr-depth")
+        assert r_hdr.status_code == 200
+        hdr = r_hdr.json()
+        assert len(base64.b64decode(hdr["hud_jpg_b64"])) > 500
+        assert hdr["hdr_fused_valid_ratio"] > hdr["single_nominal_valid_ratio"]
+        assert hdr["coverage_gain_pct"] > 0.0
+        assert hdr["flying_pixels_purged"] >= 2
+        assert hdr["recovered_dark_or_far_pixels"] > 0
+        assert hdr["recovered_bright_close_pixels"] > 0
+        assert hdr["processing_ms"] >= 0.0
+        # Camera original IR gain & exposure must be restored
+        assert cam.ir_gain == orig_gain
+        assert cam.ir_exposure == orig_exp
+
+        # 3. 3D Riemann Volume Cubing & Planarity Defect QA
+        cam.mode = "metrology"
+        r_met = client.post("/api/optics/metrology", json={"defect_thresh_mm": 5.0})
+        assert r_met.status_code == 200
+        met = r_met.json()
+        assert len(base64.b64decode(met["hud_jpg_b64"])) > 500
+        assert len(met["items"]) >= 1
+        item0 = met["items"][0]
+        assert len(item0["obb_lwh_mm"]) == 3
+        assert item0["integrated_volume_cm3"] > 0.0
+        assert 0.0 < item0["fill_factor"] <= 1.15
+        assert item0["shipping_dim_weight_kg"] > 0.0
+        assert met["total_integrated_volume_cm3"] >= item0["integrated_volume_cm3"] - 0.1
+        pl = met["planarity"]
+        assert pl is not None
+        assert pl["qa_grade"] in ("GRADE_A_PRECISION", "GRADE_B_STANDARD", "DEFECT_WARPED")
+        assert pl["flatness_rms_mm"] >= 0.0
+        assert pl["peak_to_valley_mm"] >= 0.0
+        assert pl["max_bulge_mm"] >= 0.0
+        assert pl["max_dent_mm"] >= 0.0
+        assert isinstance(pl["bulge_defect_count"], int)
+        assert isinstance(pl["dent_defect_count"], int)
+        assert isinstance(pl["iso_pass"], bool)
+
+
+def test_cli_deep_water_limits_cached(capsys: pytest.CaptureFixture[str]) -> None:
+    rc_txt = main(["deep-water-limits", "--cached"])
+    assert rc_txt == 0
+    out_txt = capsys.readouterr().out
+    assert "Deep-Water Bare-Metal Torture Limits" in out_txt
+    assert "Sonix XU" in out_txt
+    assert "Laser / TDM" in out_txt
+
+    rc_json = main(["deep-water-limits", "--cached", "--json"])
+    assert rc_json == 0
+    parsed = json.loads(capsys.readouterr().out)
+    assert parsed["schema_version"] == "1.0.0"
+    assert "exp1_sonix_xu_and_dim_fps" in parsed
+    assert "exp2_laser_pipeline_latency_tdm" in parsed
+    assert "exp4_hdr_ir_gain_exposure_sweep" in parsed
+    assert "headline_summary" in parsed
 
 
 def test_cli_benchmark_limits_cached(capsys: pytest.CaptureFixture[str]) -> None:

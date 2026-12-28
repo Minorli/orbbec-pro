@@ -118,7 +118,9 @@ uv run orbbec-pro doctor             # 完整打开物理设备并输出遥测
 | `brightness` / `contrast` | `-64..64` / `0..95` | `0` / `32` | 逆光或弱光场景微调 |
 | `saturation` / `hue` | `0..128` / `-2000..2000` | `110` / `0` | 肤色或色标检测校准 |
 | `gamma` / `sharpness` | `100..300` / `1..7` | `100` / `2` | 提高特征点检测锐度可适当调高 `sharpness` |
-| `backlight_compensation` | `0..3` | `1` | 强背光人脸防伪/姿态识别可调至 `2` 或 `3` |
+| `backlight_compensation` | `0..3` | `1` | 强背光人脸防伪/姿态识别可调至 `2` 或 `3`（实测 `1280×720` 暗光遍历 `0..3` 帧率仍被 AE 锁在 `15.06–16.06 FPS`） |
+
+> **Sonix `SN9C29x` 私有 XU 警告**：`/dev/orbbec-rgb-0` 底层桥片暴露了 `UnitID=3` 私有扩展单元（GUID `{28f03370-6311-4a2e-ba2c-6890eb334016}`, `Sel 1..5`），其中 **`Sel 3` 疑似 SPI Serial Flash**。严禁向该扩展单元盲写指令以免变砖（完整只读逆向表见 [`docs/HARDWARE_LIMITS_BENCHMARK.md §9`](HARDWARE_LIMITS_BENCHMARK.md#9-松翰-sonix-sn9c29x-uvc-私有扩展单元unitid3只读逆向图谱与-720p-ae-行为)）。
 
 ```bash
 # 查看当前全部 V4L2 控件
@@ -136,6 +138,8 @@ v4l2-ctl -d /dev/orbbec-rgb-0 --set-ctrl=power_line_frequency=1,white_balance_au
 | **`DepthPrecision.MM_1` (`"1mm"`)** | `ONI_PIXEL_FORMAT_DEPTH_1_MM (100)` | `1.0 mm` | `~65.5 m`（受硬件光学量程约束） | **远距人体骨骼追踪、室内导航避障、通用 SLAM** |
 
 > 注意：`S2D_TABLE (0x10801112)` 实测揭示 `100µm` 硬件硬量程为 **`321.7 – 6489.1 mm`**（超过 `6.49 m` 会发生 `uint16` 溢出，须切至 `1mm` 模式以覆盖 **`321.0 – 9851.0 mm`**）。且 `OBCameraParams` EEPROM 在 MX400 上未烧录，精确 D2C 配准请使用寄存器实测基线 **`DCRCDIS = 26.3 mm`** 叠加双目标定（完整数据见 [`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)）。真机还验证 **`1280×1024 @ 7.35 FPS` `100µm`** 为真高横向细节模式（较 `2×` 上采样 VGA 提升 **`3.074×`** 拉普拉斯能量），适合静态精密三维扫描。
+>
+> **芯片内建边缘飞点与闪烁滤波实测调优**：`SOFTWARE_FILTER (0x2080FF43)` 可写 `0..2`——保持默认 **`2`** 可较 `0` 档削减 **`-22.93%`（`-425.25 px/帧`）** 边缘飞点；`HOLE_FILTER (0x10801004)` 关至 **`0`** 可削减 **`-14.9%`** 空洞边缘时域闪烁（详见 [白皮书 §7](HARDWARE_LIMITS_BENCHMARK.md#7-芯片内建-software_filter-0x2080ff43-与-hole_filter-0x10801004-边缘飞点审计)）。
 
 ```bash
 # 导出 0.1mm 亚毫米精度二进制 PLY 点云与等轴测预览
@@ -176,6 +180,12 @@ Astra Pro 的红外投射器通过衍射光学元件（DOE）向场景投射高�
 2. **关闭激光使能**：写入 `OBEXTENSION_ID_LASER_EN (15) = 0`；
 3. **稳定期看门狗抑制**：在 `capture_active_vs_passive_ir()` 丢弃过渡帧期间（至少 `settle_frames` 帧且 `>= 150 ms`），每 2 帧重申一次 `OBEXTENSION_ID_LASER_EN = 0`，读取完成后在 `finally:` 块中**自动恢复 APC 与激光器**，防止后续深度流失效。
 
+#### ⚠️ 关键硬件警告：`IR_GAIN <= 127` 7-Bit CMOS PGA 致盲悬崖与管线延迟（`v0.3.0`）
+
+1. **严禁将 `OBEXTENSION_ID_IR_GAIN (11)` 设为 `> 127`（如 `192`）**：底层映射到 **7-bit CMOS 模拟 PGA 寄存器**。写入 `192` **不会报错**，反而发生寄存器回绕致盲红外画面（`ir_mean = 0.00–0.79`，深度有效率暴跌至 **`1.49%–6.86%`**）！所有 HDR 扫描与手动调优必须严格夹紧在 **`<= 127`**。
+2. **VSYNC 双缓冲锁存与最优三档 HDR**：`IR_GAIN` / `IR_EXP` 在下一帧 VSYNC 边界才真正锁存，切换后务必丢弃 **`settle_frames >= 3..4`** 帧；安全三档 **`(48, 350) + (96, 1049) + (96, 3800)`** 可净增 **`+16,240` 个有效像素（`+5.29 pp`，`-12.20%` 空洞）**。
+3. **指令→光子真实延迟与多机 TDM 上限**：USB 控制写仅 `0.42–0.64 ms`，但激光熄灭需 **`60.57–66.87 ms`**（正常周期；看门狗 **`~130 ms`** 自动复燃），散斑恢复严格需 **`66.26–68.69 ms`（均值 `67.434 ms` = `2.0` 帧）**。因此双机重叠视场软件 TDM 上限仅为 **`2.951 Hz/cam`**（`338.9 ms` 周期）；`30 Hz` 动态多机必须采用非重叠视场布局（详见 [白皮书 §5–§6](HARDWARE_LIMITS_BENCHMARK.md#5-指令光子端到端真实管线延迟glass-to-memory-latency与多机激光-tdm-频闪天花板)）。
+
 #### 消除颗粒感双路径实战配方
 
 | 场景目标 | 推荐硬件与管线组合 | 关键参数与取舍 |
@@ -212,10 +222,11 @@ uv run orbbec-pro audio-doa --duration 2.0 --gain-db 24.0 --save-wav output/doa.
 **实测参考数据**（无 root `minorli`）：
 - `arecord`：`32000 frames (2.000 s)`，CH0(FL) `peak=-30.79 dBFS / rms=-43.66 dBFS`，CH1(FR) `peak=-33.62 dBFS / rms=-45.52 dBFS`；
 - `GCC-PHAT` 符号约定：`CH0 = 左麦`, `CH1 = 右麦`，`tdoa_us = (t_left - t_right) × 1e6`。**正值角度 (`+deg`) 表示声音先到达右麦（声源位于右侧）**，负值表示左侧，双麦间距默认 `mic_spacing_m = 0.056 m`。
+- **`37.04 MB/s` 满载 USB 并发实测（`v0.3.0`）**：在 `Depth 640×480@29.68 + IR 640×480@29.60 + RGB MJPG@15.04` 并发下，ALSA 保持 **`0` overrun、`0` 零值丢包**，`1 kHz` SOF 谐波峰值 `-71.94 dBFS`（无明显电源啸叫，判决 `PASS_ZERO_DROPOUTS_AND_NO_1KHZ_SOF_WHINE`，见 [白皮书 §10](HARDWARE_LIMITS_BENCHMARK.md#10-3704-mbs-满载-usb-20-下的双麦-alsa-串扰丢包与-1-khz-sof-电源谐波审计)）。
 
 ### 2.6 Web 4-Tab 工作台与 `systemd` 常驻守护进程部署（SSH 服务器）
 
-在无头 Linux/SSH 服务器上长期运行 WebGL 3D Studio，建议通过 `systemd` 托管 `orbbec-pro studio`。`v0.2.0` 起升级为 **4-Tab 工业级工作台**：`3D Studio` | `Embodied Robotics` | `Optical Physics` | `Silicon Limits`（完整说明与 6 个新增 CLI 命令见 [`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)）。
+在无头 Linux/SSH 服务器上长期运行 WebGL 3D Studio，建议通过 `systemd` 托管 `orbbec-pro studio`。`v0.3.0` 升级为 **8 大生产引擎 + 18 个 CLI 子命令**，统一接入 **4-Tab 工业级工作台**：`3D Studio` | `Embodied Robotics` | `Optical Physics` | `Silicon Limits`（完整说明与 CLI 安全用法见 [`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)）。
 
 #### Studio 界面关键功能与调优指南
 - **`IR Res` 与 `IR Filter` 高清红外热切换**：切至 `640×480@30` 可保持 Depth+IR **`29.72 FPS`** 满帧并发；切至 `1280×1024` 可获 `4.27×` 细腻像素（会锁定共享 CMOS 至 **`7.35 FPS`**）；`IR Filter` 提供 **`soft`**、**`despeckle`** 与 **`speckle`** 三模式实时切换。
@@ -415,9 +426,9 @@ with AstraProCamera(precision=DepthPrecision.MM_1) as cam, BodyGestureTracker3D(
 ## 4. 相关参考文档
 
 - 项目主页与架构概览：[`README.md`](../README.md)
-- 芯片底层寄存器、物理极限与具身选型白皮书（`v0.2.0`）：[`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)
-- 具身智能与五大跨界高阶光学应用工程指南（`v0.2.0`）：[`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)
-- 3D 结构光、红外光学、具身智能与硅片极限术语全解词典：[`docs/TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md)
+- 芯片底层寄存器、物理极限与具身选型白皮书（v2 `v0.3.0`）：[`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)
+- 具身智能、工业安全质检与八大高阶光学应用指南（`v0.3.0`）：[`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)
+- 3D 结构光、红外光学、具身智能、硅片极限与工业安全质检术语全解词典（50 项）：[`docs/TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md)
 - 版本变更日志：[`CHANGELOG.md`](../CHANGELOG.md)
 - Linux 完整探测记录与描述符清单：[`drivers/linux/HARDWARE_PROBE.md`](../drivers/linux/HARDWARE_PROBE.md)
 - macOS 跨平台移植与补丁说明：[`drivers/macos/MACOS_ARCHITECTURE.md`](../drivers/macos/MACOS_ARCHITECTURE.md)

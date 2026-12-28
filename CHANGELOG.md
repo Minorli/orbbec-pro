@@ -6,6 +6,27 @@
 
 ---
 
+## [v0.3.0] — 2026-12-28
+
+### Added
+- **Round 2 深水区裸金属拷机报告 [`docs/assets/deep_water_limits_report.json`](docs/assets/deep_water_limits_report.json) 与白皮书 v2 [`docs/HARDWARE_LIMITS_BENCHMARK.md`](docs/HARDWARE_LIMITS_BENCHMARK.md)（新增 §5–§10）**：
+  - **§5 指令→光子管线延迟与双机 TDM 天花板**：USB 写均值 `0.418–0.637 ms`；Command→Dark 正常周期 `60.57–66.87 ms`（FW `5.8.22` 看门狗 `~130 ms` 自动复燃）；Command→Speckle-Recovery **`66.26–68.69 ms`（均值 `67.434 ms` = `2.0` 帧）**；双机零重叠 TDM 天花板 **`2.951 Hz/cam`**（`338.9 ms` 周期；最保守 `1.662 Hz/cam`）。
+  - **§6 `IR_GAIN × IR_EXPOSURE` 二维包络与 7-Bit 增益致盲悬崖**：实证 `OBEXTENSION_ID_IR_GAIN (11)` 为 7-bit CMOS PGA（安全 `<= 127`），写入 `192` 回绕黑屏至 **`ir_mean=0.00–0.79`、`valid=1.49%–6.86%`**；确认 CMOS VSYNC 双缓冲锁存；最优三档 HDR `(48,350)+(96,1049)+(96,3800)` 净增 **`+16,240 px (+5.29 pp, -12.20% 空洞)`**。
+  - **§7 芯片内建滤波审计**：`SOFTWARE_FILTER (0x2080FF43)=2`（可写 `0..2`）削减 **`-22.93%`（`-425.25 px/帧`）** 边缘飞点；`HOLE_FILTER (0x10801004)=0` 削减 **`-14.9%`** 时域边界闪烁。
+  - **§8 未标定平面径向翘曲与 `82°` 掠射悬崖**：`859.94 mm` 连续平面全局 RMS `1.430 mm`、中心到边缘径向翘曲 **`-1.920 mm`**、二次翘曲 `+0.979 mm`；掠射角 `0°..82°` 维持 `87.5%–93.3%` 存活率，**`> 82°`** 完整面片存活从 **`70.9%` 断崖跌至 `18.8%`**。
+  - **§9 松翰 Sonix `SN9C29x` UVC XU (`UnitID=3`) 只读逆向图谱与 720p AE 实测**：完整记录 `Sel 1..5`（长度 `4, 8, 11, 11, 11 B`, `GET_INFO=0x03`, 零写入审计）与 `backlight_compensation=0..3` 下 `15.06–16.06 FPS` 实测表。
+  - **§10 `37.04 MB/s` 满载 USB 2.0 双麦 ALSA 审计**：`0` 丢包、`0` overrun、`1 kHz` SOF 峰值 `-71.94 dBFS`（`PASS_ZERO_DROPOUTS_AND_NO_1KHZ_SOF_WHINE`），并列出仅剩的 3 项人工物理协助验证项。
+- **三大新增工业与具身生产引擎 [`src/orbbec_pro/embodied_advanced_apps.py`](src/orbbec_pro/embodied_advanced_apps.py)**（全项目共 **8 大引擎**）：
+  - 应用 6：`HDRDepthFusionEngine`（三档 HDR 超感知 + 3×3 8 邻域与单侧 Minmod `78°` 掠射角飞点净化）。
+  - 应用 7：`VolumetricSafetyFence3D`（`ISO/TS 15066` 协作机器人三维安全光幕、5 帧 OLS 速度估计与 TTC 预测性急停，`3.2 ms` 追踪）。
+  - 应用 8：`VolumetricMetrologyInspector3D`（两阶段 MAD 抗缺陷平面拟合、倾角不变 2.5D 散度定理黎曼体积积分材积测量与平面度凹凸缺陷质检，`15°` 倾角台面方盒 `-0.03%` / 半球 `-2.54%`）。
+- **4 个新增 CLI 子命令**（总计 **18 个**）：`deep-water-limits`、`hdr-depth`、`safety-fence`、`metrology-qa`。
+
+### Changed
+- 升级 [`docs/HARDWARE_LIMITS_BENCHMARK.md`](docs/HARDWARE_LIMITS_BENCHMARK.md) 为 v2 完全裸金属版、[`docs/EMBODIED_APPLICATIONS.md`](docs/EMBODIED_APPLICATIONS.md) 扩展至 8 大引擎、[`README.md`](README.md) 与 [`docs/LINUX_PLAYBOOK.md`](docs/LINUX_PLAYBOOK.md) 同步至 `v0.3.0`（加入 `IR_GAIN <= 127` 关键警告与深水区亮点），并将 [`docs/TERMINOLOGY_GUIDE.md`](docs/TERMINOLOGY_GUIDE.md) 扩充至 **50 项**核心术语（新增第 7 节 6 项深水区与工业安全质检词条）。
+
+---
+
 ## [v0.2.0] — 2026-12-27
 
 ### Added

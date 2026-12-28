@@ -1,19 +1,19 @@
-# orbbec-pro v0.2.0 具身智能与跨界高阶光学应用工程指南
+# orbbec-pro v0.3.0 具身智能、工业安全质检与跨界高阶光学应用工程指南
 
-> 在摸清 Orbbec Astra Pro 的硅片物理极限（见 [`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)）之后，`orbbec-pro v0.2.0` 将这台百元级经典结构光相机直接打造成了**五大生产级空间感知引擎**，全部采用向量化纯几何/信号处理实现（无重型深度学习依赖、CPU 实时运行），并统一接入 **4-Tab 工业级 Web Workbench** 与 **14 个 `orbbec-pro` CLI 子命令**。
+> 在摸清 Orbbec Astra Pro 的两轮裸金属硅片物理极限（见 [`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)）之后，`orbbec-pro v0.3.0` 将这台百元级经典结构光相机直接打造成了**八大生产级空间感知与工业引擎**，全部采用向量化纯几何/信号处理实现（无重型深度学习依赖、CPU 实时运行），并统一接入 **4-Tab 工业级 Web Workbench** 与 **18 个 `orbbec-pro` CLI 子命令**。
 
 ---
 
-## 总览：4-Tab Web 工作室与五大核心引擎映射
+## 总览：4-Tab Web 工作室与八大核心引擎映射
 
 启动 Web 工作台：`uv run orbbec-pro studio --host 0.0.0.0 --port 8765`
 
 | Web Workbench 标签页 | 对应核心引擎 / 数据源 | 核心模块与类名 | 关联 CLI 子命令 |
 | --- | --- | --- | --- |
 | **Tab 1: `3D Studio`** | 实时 RGB-D 点云、1280×1024 IR 三模式滤镜、活体防伪、骨骼手势、双麦雷达 | `hal.py`, `pointcloud.py`, `perception_3d.py`, `audio_array.py` | `studio`, `capture-all`, `pointcloud`, `laser-ir-compare`, `audio-doa`, `face-liveness`, `body-3d` |
-| **Tab 2: `Embodied Robotics`** | 应用 1：桌面 6-DoF 抓取规划<br>应用 2：2.5D BEV 占据导航 + 声源三维锁定 + VLA 场景图 | [`embodied_robotics.py`](../src/orbbec_pro/embodied_robotics.py)：`TabletopGraspPlanner3D`, `MobileNavigationEngine3D`, `build_vla_scene_graph` | `grasp-6dof`, `nav-bev` |
-| **Tab 3: `Optical Physics`** | 应用 3：多帧 Welford 超融合 `.OBJ` 网格重建<br>应用 4：非接触光学微振仪与全黑呼吸监测<br>应用 5：850nm 跨光谱材质与隐形玻璃防撞检测 | [`advanced_optics.py`](../src/orbbec_pro/advanced_optics.py)：`MultiFrameMeshReconstructor3D`, `OpticalMicroMotionVibrometer`, `CrossSpectralMaterialScanner` | `reconstruct-mesh`, `vibrometer`, `spectral-material` |
-| **Tab 4: `Silicon Limits`** | 真机裸金属寄存器、S2D 查找表、USB 带宽矩阵与 $\sigma_z(Z)$ 精度包络线可视化 | [`hardware_limits_report.json`](assets/hardware_limits_report.json) | `benchmark-limits` |
+| **Tab 2: `Embodied Robotics`** | 应用 1：桌面 6-DoF 抓取规划<br>应用 2：2.5D BEV 占据导航 + 声源三维锁定 + VLA 场景图<br>应用 7：`ISO/TS 15066` 协作机器人三维安全光幕与 TTC 预警 | [`embodied_robotics.py`](../src/orbbec_pro/embodied_robotics.py)：`TabletopGraspPlanner3D`, `MobileNavigationEngine3D`, `build_vla_scene_graph`<br>[`embodied_advanced_apps.py`](../src/orbbec_pro/embodied_advanced_apps.py)：`VolumetricSafetyFence3D` | `grasp-6dof`, `nav-bev`, `safety-fence` |
+| **Tab 3: `Optical Physics`** | 应用 3：多帧 Welford 超融合 `.OBJ` 网格重建<br>应用 4：非接触光学微振仪与全黑呼吸监测<br>应用 5：850nm 跨光谱材质与隐形玻璃防撞检测<br>应用 6：三档 HDR 深度超感知与飞点净化<br>应用 8：2.5D 散度定理黎曼材积与平面度缺陷质检 | [`advanced_optics.py`](../src/orbbec_pro/advanced_optics.py)：`MultiFrameMeshReconstructor3D`, `OpticalMicroMotionVibrometer`, `CrossSpectralMaterialScanner`<br>[`embodied_advanced_apps.py`](../src/orbbec_pro/embodied_advanced_apps.py)：`HDRDepthFusionEngine`, `VolumetricMetrologyInspector3D` | `reconstruct-mesh`, `vibrometer`, `spectral-material`, `hdr-depth`, `metrology-qa` |
+| **Tab 4: `Silicon Limits`** | Round 1 + Round 2 深水区真机裸金属寄存器、S2D 表、TDM 延迟、7-bit 增益悬崖、飞点审计、掠射悬崖与 USB 满载音频报告 | [`hardware_limits_report.json`](assets/hardware_limits_report.json)<br>[`deep_water_limits_report.json`](assets/deep_water_limits_report.json) | `benchmark-limits`, `deep-water-limits` |
 
 ---
 
@@ -262,7 +262,164 @@ cv2.imwrite("output/spectral_material_hud.png", scanner.render_material_hud(bund
 
 ---
 
+## 应用 6：三档多曝光结构光 HDR 超感知与微分几何边缘飞点净化器
+
+- **核心类**：`orbbec_pro.embodied_advanced_apps.HDRDepthFusionEngine`（输出 `HDRDepthResult`）
+- **解决痛点**：单一曝光档位无法兼顾“近距/高反光表面不饱和过曝”与“远角/暗色吸光表面散斑信噪比充足”；且传统结构光在物体剪影边缘会产生悬空“飞点桥接伪影（Flying Pixels）”。
+- **真机基准收益**（[`deep_water_limits_report.json`](assets/deep_water_limits_report.json)）：
+  - 最优三档 **`(48, 350) + (96, 1049) + (96, 3800)`**（严格守住 **`IR_GAIN <= 127`** 7-bit 安全红线，规避 `192` 致盲悬崖）：联合有效率 `56.67% → 61.95%`，净增 **`+16,240` 个有效像素（`+5.29 pp`，相对空洞减少 `-12.20%`）**；
+  - 配合芯片端 `SOFTWARE_FILTER=2` 先行削减 **`-22.93%`（`-425.25 px/帧`）** 边缘飞点，再经微分几何软件净化。
+
+### 算法流水线与数学公式
+
+1. **向量化 3×3 八邻域支撑度过滤（`purify_flying_pixels`）**：
+   - 采用距离自适应深度步长容限 $\tau(Z) = \tau_0 \cdot \max(1,\; Z / 1200\text{ mm})$（默认 $\tau_0 = 28.0\text{ mm}$），要求有效像素在 8 邻域（自动适配图像边缘 5 邻域、四角 3 邻域）中至少拥有 `min_consistent_neighbors`（默认 `3`）个一致性支撑点，彻底拔除孤立空中飞点。
+2. **微分几何单侧 Minmod 掠射角剔除（`max_grazing_deg = 78.0°`）**：
+   - 对水平/垂直轴取绝对值更小的单侧差分 $\partial Z / \partial u, \partial Z / \partial v$（避免腐蚀真实物体外轮廓），构造三维切向量 $\mathbf{P}_u = \partial\mathbf{P}/\partial u,\;\mathbf{P}_v = \partial\mathbf{P}/\partial v$ 与局部法向量 $\mathbf{N} = \mathbf{P}_u \times \mathbf{P}_v$：
+     $$\cos\theta = \frac{|\mathbf{N} \cdot \mathbf{V}|}{\|\mathbf{N}\|\,\|\mathbf{V}\|} < \cos(\theta_{\max}) \implies \text{剔除}$$
+   - 默认阈值 **`78.0°`** 直接源自真机实测 **`82°` 掠射断崖**（提前留出 `4°` 安全缓冲）。
+3. **IR 置信度锚定加权多曝光融合（`fuse_brackets`）**：
+   - 若同步提供 16-bit IR 图，按未饱和黄金区间 `[40..960]` 高斯峰值加权（`< 25` 极暗与 `> 980` 过曝指数衰减至 `0.02`）；无 IR 时自动切换为 `3×3` 逆方差 + 跨档中值一致性权重。
+   - 逐像素以最高置信档为锚点 $Z_{\text{best}}$，仅融合满足 $|Z_k - Z_{\text{best}}| \le \max(35.0,\; 0.03 Z_{\text{best}})$ 的一致性档位，防止离群深度被平均“拽歪”。
+4. **安全硬件多档连拍（`capture_live_hdr_burst`）**：自动保存并在 `finally:` 块恢复原始 `(ir_gain, ir_exposure)`，每档等待 `settle_frames = 4` 以跨过 CMOS **VSYNC 双缓冲锁存**边界。
+
+### CLI 与 Python SDK 调用
+
+```bash
+# 查看参数安全帮助（支持自定义档位、输出 HUD 对比图与 JSON）
+uv run orbbec-pro hdr-depth --help
+```
+
+```python
+import cv2
+from orbbec_pro.embodied_advanced_apps import HDRDepthFusionEngine
+from orbbec_pro.hal import AstraProCamera
+from orbbec_pro.types import DepthPrecision
+
+engine = HDRDepthFusionEngine(max_neighbor_step_mm=28.0, min_consistent_neighbors=3, max_grazing_deg=78.0)
+with AstraProCamera(precision=DepthPrecision.UM_100, enable_depth=True, enable_ir=True, enable_rgb=False) as cam:
+    nominal = cam.read_synced().depth
+    # 所有 IR_GAIN 必须 <= 127（严禁传入 >= 128 触发 7-bit 回绕致盲！）
+    hdr_res, fused_df = engine.capture_live_hdr_burst(
+        cam,
+        brackets=((48, 350), (96, 1049), (96, 3800)),
+        settle_frames=4,
+    )
+
+print(
+    f"Fused {hdr_res.brackets_fused}x | Valid: {hdr_res.single_nominal_valid_ratio*100:.1f}% -> "
+    f"{hdr_res.hdr_fused_valid_ratio*100:.1f}% ({hdr_res.coverage_gain_pct:+.2f} pp) | "
+    f"Purged flying px={hdr_res.flying_pixels_purged} | {hdr_res.processing_ms:.1f} ms"
+)
+cv2.imwrite("output/hdr_depth_hud.png", engine.render_hdr_hud(nominal, hdr_res))
+```
+
+---
+
+## 应用 7：`ISO/TS 15066` 协作机器人三维动态安全光幕与 TTC 碰撞预警护盾
+
+- **核心类**：`orbbec_pro.embodied_advanced_apps.VolumetricSafetyFence3D`（输出 `SafetyZoneStatus`）
+- **核心优势**：纯度量级 850nm 主动结构光驱动，**0-Lux 全黑车间照常工作**；单帧三维走廊检测与速度/TTC 追踪实测仅约 **`3.2 ms`**（远快于 `33.3 ms` 帧周期）。
+
+### 算法流水线与数学公式
+
+1. **两级向量化三维保护走廊过滤**：
+   - 先按深度带 `Z ∈ [150, warning_distance_mm]`（默认 `1300 mm`）做快速切片，再仅对候选点反投影筛选横向 `|X| <= lateral_half_width_mm`（默认 `650 mm`）与纵向 `Y ∈ [-550, +550] mm` 的立体防护罩内点云。
+2. **最近前景连通域簇隔离**：
+   - 在最近第 `k` 分位深度 $Z_{\text{front}}$ 向后 `220 mm` 厚的前景切片内执行 8 邻域连通域聚类（`cv2.connectedComponentsWithStats`），过滤 `< min_intruder_points`（默认 `40`）的飞点噪簇，提取最近入侵者质心 $\bar{\mathbf{P}}$ 与 `P5` 近端距离 $Z_{\text{near}}$。
+3. **滑动窗口 OLS 3D 速度估计与 TTC 预测性急停**：
+   - 在最多 `5` 帧的滑动时间窗内做无偏普通最小二乘（OLS）线性回归（自动剔除 `> 5000 mm/s` 的非连续目标瞬移）：
+     $$\mathbf{v} = \frac{\sum_i (t_i - \bar{t})(\mathbf{P}_i - \bar{\mathbf{P}})}{\sum_i (t_i - \bar{t})^2}, \quad v_{\text{close}} = \max\!\left(0,\; -v_z,\; -\frac{dZ_{\text{near}}}{dt},\; -\mathbf{v}\cdot\frac{\bar{\mathbf{P}}}{\|\bar{\mathbf{P}}\|}\right)$$
+   - 计算距急停界线的预计碰撞时间：
+     $$\text{TTC} = \frac{Z_{\text{near}} - Z_{\text{estop}}}{v_{\text{close}}} \quad (v_{\text{close}} > 25\text{ mm/s})$$
+4. **三态确定性降速/急停输出（`speed_override_scale ∈ [0.0, 1.0]`）**：
+   - **`CRITICAL_ESTOP`**（`0%` 速度）：$Z_{\text{near}} \le Z_{\text{estop}}$（默认 `650 mm`）或预测 $\text{TTC} < 0.60\text{ s}$；
+   - **`WARNING_SLOWDOWN`**（`15%–85%` 线性与 TTC 双约束降速，`TTC < 0.65 s` 提前压零）：处于警告走廊内；
+   - **`SAFE_GREEN`**（`100%` 全速）：防护罩内无有效入侵簇。
+
+### CLI 与 Python SDK 调用
+
+```bash
+# 查看参数安全帮助（支持自定义预警/急停距离与采集帧数）
+uv run orbbec-pro safety-fence --help
+```
+
+```python
+import cv2
+from orbbec_pro.embodied_advanced_apps import VolumetricSafetyFence3D
+from orbbec_pro.hal import AstraProCamera
+from orbbec_pro.types import DepthPrecision
+
+fence = VolumetricSafetyFence3D(
+    estop_distance_mm=650.0,
+    warning_distance_mm=1300.0,
+    lateral_half_width_mm=650.0,
+    vertical_band_mm=(-550.0, 550.0),
+)
+with AstraProCamera(precision=DepthPrecision.MM_1, enable_depth=True, enable_rgb=True) as cam:
+    burst = [cam.read_synced() for _ in range(6)]
+
+status = fence.evaluate_sequence([b.depth for b in burst])
+print(
+    f"Zone={status.zone_state} | Override={status.speed_override_scale*100:.0f}% | "
+    f"Nearest={status.nearest_intruder_mm} mm | Vclose={status.closing_speed_mm_s:.0f} mm/s | "
+    f"TTC={status.ttc_sec} s | {status.processing_ms:.1f} ms"
+)
+cv2.imwrite("output/safety_fence_hud.png", fence.render_safety_hud(burst[-1], status))
+```
+
+---
+
+## 应用 8：倾角不变 2.5D 散度定理黎曼体积积分材积测量与工业平面度凹凸缺陷质检台
+
+- **核心类**：`orbbec_pro.embodied_advanced_apps.VolumetricMetrologyInspector3D`（输出 `MetrologyInspectionResult`、`CubedItemMetrology`、`PlanarityQAResult`）
+- **实测/验证精度**：在 **`15°` 倾斜工作台**上，散度定理投影三角形积分消除斜视侧壁阴影高估，方盒体积误差达 **`-0.03%`**，曲面半球体积误差达 **`-2.54%`**！
+
+### 算法流水线与数学公式
+
+1. **两阶段鲁棒参考基准面拟合（抗鼓包/凹陷拉偏）**：
+   - 先在 `stride=2` 点云上执行 `100` 轮 RANSAC 粗拟合（阈值 `12.0 mm`），再以核心残差 MAD 门限 `clip(max(2.5, 3×1.4826×MAD), 2.5, 8.0) mm` 剔除表面局部缺陷后做特征分解精修，确保鼓包或凹坑绝不拉偏零基准面。
+2. **倾角不变 2.5D 散度定理黎曼体积积分（`_integrate_cluster_volume_cm3`）**：
+   - 对物体簇内每个 `2×2` 有效像素网格（剔除内部深度断层 `> 45 mm`），剖分为两个外法向朝向相机的三角形 $T_1, T_2$，向参考平面法向量 $\mathbf{n}$ 投影求面积：
+     $$A_{\text{proj}}(T) = \frac{1}{2}\big((\mathbf{B}-\mathbf{A}) \times (\mathbf{C}-\mathbf{A})\big) \cdot \mathbf{n}, \quad V = \sum_T A_{\text{proj}}(T)\,\frac{h_A + h_B + h_C}{3}$$
+   - **垂直侧壁投影面积严格为 0**，彻底消除斜视相机透视阴影造成的体积虚高；同时引入**四分之一格对偶边界补偿（`4 / k_q`）**精确恢复半像素外周面积。
+   - 同步输出紧凑 OBB 三维物流尺寸 `obb_lwh_mm`、包络填充率 `fill_factor` 与航空/快递泡重 `shipping_dim_weight_kg = obb_volume_cm3 / 5000`。
+3. **亚毫米表面平面度与凹凸缺陷 ROI 提取（`PlanarityQAResult`）**：
+   - 自动排除物体底座外扩 `9×9` 膨胀掩膜，在残余基准面计算有符号高度偏差图 $h(v, u)$、平面度 `flatness_rms_mm`、峰谷值 `peak_to_valley_mm`、`max_bulge_mm`（红）/ `max_dent_mm`（蓝）及连通域缺陷框 `defect_rois_xywh`。
+   - 质检等级自动判别：无局部缺陷且 `RMS < 1.5 mm` → **`GRADE_A_PRECISION`**；`1.5 <= RMS < 3.5 mm` → **`GRADE_B_STANDARD`**；否则或存在超阈值凹凸 → **`DEFECT_WARPED`**。
+
+### CLI 与 Python SDK 调用
+
+```bash
+# 查看参数安全帮助（支持自定义缺陷阈值 defect-thresh-mm 与 HUD/JSON 输出）
+uv run orbbec-pro metrology-qa --help
+```
+
+```python
+import cv2
+from orbbec_pro.embodied_advanced_apps import VolumetricMetrologyInspector3D
+from orbbec_pro.hal import AstraProCamera
+from orbbec_pro.types import DepthPrecision
+
+inspector = VolumetricMetrologyInspector3D(min_item_height_mm=18.0, max_item_height_mm=650.0)
+with AstraProCamera(precision=DepthPrecision.UM_100, enable_depth=True, enable_rgb=True) as cam:
+    bundle = cam.read_synced()
+
+res = inspector.inspect(bundle, defect_thresh_mm=5.0)
+for item in res.items:
+    print(
+        f"Item #{item.item_id}: OBB={item.obb_lwh_mm} mm | TrueVol={item.integrated_volume_cm3:.1f} cm3 | "
+        f"Fill={item.fill_factor*100:.1f}% | DimWt={item.shipping_dim_weight_kg:.2f} kg"
+    )
+if res.planarity is not None:
+    p = res.planarity
+    print(f"Planarity QA: {p.qa_grade} | RMS={p.flatness_rms_mm:.2f} mm | P-V={p.peak_to_valley_mm:.2f} mm | Defects={len(p.defect_rois_xywh)}")
+cv2.imwrite("output/metrology_qa_hud.png", inspector.render_metrology_hud(bundle, res))
+```
+
+---
+
 *延伸阅读*：
-- **底层寄存器与物理极限白皮书**：[`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)
-- **核心术语物理词典**：[`docs/TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md)
+- **底层寄存器与两轮物理极限白皮书（v2）**：[`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)
+- **核心术语物理词典（50 项）**：[`docs/TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md)
 - **Linux 实战排障与开发手册**：[`docs/LINUX_PLAYBOOK.md`](LINUX_PLAYBOOK.md)

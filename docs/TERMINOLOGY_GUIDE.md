@@ -13,6 +13,7 @@
 4. [双麦克风阵列与声源定位（Dual-Mic Array & Acoustic DOA）](#4-双麦克风阵列与声源定位dual-mic-array--acoustic-doa)
 5. [三维防伪活体与空间体感（3D Anti-Spoofing & Spatial Perception）](#5-三维防伪活体与空间体感3d-anti-spoofing--spatial-perception)
 6. [具身智能、跨界高阶光学与硅片极限（Embodied AI, Optics & Silicon Limits, `v0.2.0`）](#6-具身智能跨界高阶光学与硅片极限embodied-ai-optics--silicon-limits-v020)
+7. [深水区底层寄存器、光学物理与工业安全质检（Deep-Water Silicon, Safety & Metrology, `v0.3.0`）](#7-深水区底层寄存器光学物理与工业安全质检deep-water-silicon-safety--metrology-v030)
 
 ---
 
@@ -99,6 +100,19 @@
 | **`Welford Variance-Weighted Fusion & Photometric Normals`**<br>Online Welford Depth Super-Fusion & Step-Culled Normals | 不用存下全部历史帧就能边读边算每颗像素的“平均深度+抖动方差”，同时遇到飞点自动踢出；算表面朝向法线时遇到深度断层自动“刹车”，导出的 `.OBJ` 网格绝不拉丝。 | 实现于 [`MultiFrameMeshReconstructor3D`](../src/orbbec_pro/advanced_optics.py)：16 帧超融合实测砍噪 **`3.5×–4.7×`**（`0.74m: 0.113mm`, `1.03m: 0.119mm`）；`max_edge_step_mm = 35.0 mm` 剔除假面片。 |
 | **`Spatial ROI √N Sub-mm Vibrometry`**<br>Patch-Averaged Non-Contact Optical Vibrometer | 单像素在 `1.2 m` 会跳几毫米，但把几百上千个像素（如胸腔/金属板）平均起来，随机抖动会按 $1/\sqrt{N}$ 坍缩成 `0.1 mm` 级，隔空在全黑里“看”出呼吸起伏和微振。 | 实现于 [`OpticalMicroMotionVibrometer`](../src/orbbec_pro/advanced_optics.py)：真机 `30×30` 平面 ROI 底噪实测 **`0.11458 mm`**；配合 `15%..85%` 截尾均值 + 8× 零填充 FFT + 短窗 BIC-GLS 精修输出 `RESPIRATION_BAND` / `MECHANICAL_VIBRATION`。 |
 | **`850nm Cross-Spectral Glass/Fabric Signature`**<br>RGB + 850nm NIR + Speckle-Dropout Material ID | 透明玻璃会让深度全掉成 `0`（机器人会撞上去），黑衣服肉眼一样黑但有的在 850nm 红外下亮得像白衣。结合 RGB + 850nm IR + 二维空洞形状，既能揪出“隐形玻璃”又能分辩材质。 | 实现于 [`CrossSpectralMaterialScanner`](../src/orbbec_pro/advanced_optics.py)：`11×11` 椭圆核开运算滤除细窄遮挡影后报警 `SPECULAR_OR_GLASS_HAZARD`；同时区分 `NIR_TRANSPARENT_DARK_DYE`（`nir_rgb_ratio > 2.2`）、`CARBON_IR_ABSORPTIVE_DARK` 与 `HIGH_NIR_BIO_OR_FOLIAGE`。 |
+
+---
+
+## 7. 深水区底层寄存器、光学物理与工业安全质检（Deep-Water Silicon, Safety & Metrology, `v0.3.0`）
+
+| 英文术语与全称 | 一句话物理本质（人话解释） | 在本机上的实测数值 / 调参指南 |
+| --- | --- | --- |
+| **`UVC Extension Unit (Sonix SN9C29x)`**<br>松翰桥片私有 UVC 扩展单元（`UnitID=3`） | 彩色摄像头内部松翰主控除了标准 UVC 亮度/白平衡外，还留了一个“工程后门”可以直读 ASIC、I2C CMOS、ISP 甚至 **SPI Flash** 寄存器。 | GUID `{28f03370-6311-4a2e-ba2c-6890eb334016}`，`ioctl 0xc0107521`；实测只读暴露 **`Sel 1..5`**（长度 `4, 8, 11, 11, 11 B`，`GET_INFO=0x03`）。**`Sel 3` 疑似 SPI Flash，严禁写入！** |
+| **`Glass-to-Memory Pipeline Latency & Laser TDM`**<br>指令→光子端到端管线延迟与多机时分复用 | 给激光器发“关/开”命令只花半毫秒，但画面里散斑真正灭掉/亮回来要等传感器排空“上一帧卷帘曝光+完整曝光”（2 帧约 67 ms），而且 MX400 看门狗约 130 ms 后会自动重燃。 | 实测 [`deep_water_limits_report.json`](assets/deep_water_limits_report.json)：USB 写 `0.42–0.64 ms`，恢复延迟 **`66.26–68.69 ms`（均值 `67.434 ms` = `2.0` 帧）**，双机重叠 TDM 上限 **`2.951 Hz/cam`**（`338.9 ms` 周期）。动态 `30 Hz` 多机必须错开视场。 |
+| **`7-Bit CMOS PGA Gain Cliff & Multi-Bracket HDR`**<br>7-Bit 模拟增益致盲悬崖与多档结构光 HDR | `IR_GAIN` 底层是个只有 7 位（`0..127`）的放大器旋钮；一旦硬拧到 `192` 不会报错，而是溢出回绕让红外画面瞬间全黑失明！正确做法是在 `<= 127` 内拍“低/中/高”三档合成高动态深度。 | **`gain=192` 致盲至 `ir_mean=0.00–0.79`、`valid=1.49%–6.86%`**！安全三档 **`(48,350)+(96,1049)+(96,3800)`** 可补回 **`+16,240 px (+5.29 pp, -12.20% 空洞)`**，且切换须等 **VSYNC** 双缓冲锁存。 |
+| **`Edge Flying Pixels & 82° Grazing Incidence Cliff`**<br>边缘飞点与 `82°` 极端掠射角失效率悬崖 | 物体轮廓边上前后景像素容易“粘连拉丝”出悬空假点（飞点）；并且相机斜着擦边看光滑墙面超过 `82°` 时，散斑被拉成细线瞬间丢失大片深度。 | `SOFTWARE_FILTER=2` 削减 **`-22.93%`（`-425 px/帧`）** 边缘飞点，`HOLE_FILTER=0` 降低 **`-14.9%`** 边界闪烁；**`0°..82°`** 存活 `87.5%–93.3%`，**`> 82°`** 完整面片从 **`70.9%` 断崖跌至 `18.8%`**。 |
+| **`ISO/TS 15066 Volumetric Safety Light-Curtain & TTC`**<br>协作机器人三维安全光幕与预计碰撞时间 | 在机械臂前方用不可见 3D 点云划出两层“虚拟隐形护罩”（黄区减速、红区急停），顺便算伸过来的手有多快、几秒后撞上（TTC），比传统单线光幕更防误闯且全黑有效。 | 实现于 [`VolumetricSafetyFence3D`](../src/orbbec_pro/embodied_advanced_apps.py)：`5` 帧滑动窗 OLS 估速 + `TTC < 0.60 s` 预测急停 + `0%–100%` 确定性 `speed_override_scale`，单帧追踪仅约 **`3.2 ms`**。 |
+| **`2.5D Divergence-Theorem Riemann Volume Cubing & Planarity QA`**<br>散度定理黎曼体积积分材积测量与平面度质检 | 斜着拍纸箱容易把“遮挡阴影”也算进体积里；把表面每个小三角形严格垂直投影到拟合底面上积分，侧壁阴影面积自动为 0，顺便能把桌面的毫米级鼓包/凹坑涂成红蓝质检图。 | 实现于 [`VolumetricMetrologyInspector3D`](../src/orbbec_pro/embodied_advanced_apps.py)：`15°` 倾斜台面实测方盒误差 **`-0.03%`** / 半球 **`-2.54%`**；输出 OBB、泡重、平面度 RMS 与 `GRADE_A_PRECISION` / `DEFECT_WARPED` 评级。 |
 
 ---
 
