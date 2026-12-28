@@ -22,7 +22,7 @@ from orbbec_pro.types import (
     SyncedFrameBundle,
 )
 
-__version__ = "0.3.2"
+__version__ = "0.3.3"
 
 _LAZY_EXPORTS: dict[str, tuple[str, str]] = {
     "AstraProCamera": ("orbbec_pro.hal", "AstraProCamera"),

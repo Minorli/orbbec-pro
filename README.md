@@ -1,6 +1,6 @@
 # orbbec-pro — Orbbec Astra Pro 跨平台 3D 结构光 HAL、多传感器实验台与空间感知套件
 
-> **为被官方 SDK 抛弃的经典双目结构光相机 Orbbec Astra Pro（`2bc5:0403` + `2bc5:0501`）重塑完整工业级工程栈（`v0.3.2`）。**  
+> **为被官方 SDK 抛弃的经典双目结构光相机 Orbbec Astra Pro（`2bc5:0403` + `2bc5:0501`）重塑完整工业级工程栈（`v0.3.3`）。**  
 > 无需内核扩展（kext）、无需关闭 SIP、无需 root 权限：在 **Linux (`x86_64` / `arm64`)** 与 **macOS (Apple Silicon `arm64` / Intel `x86_64`)** 上原生解锁 **0.1 mm 亚毫米级深度**、**`triple_vga` 三流 `29.72 FPS` 锁步并发（及默认 `1280×1024` 超清红外 `7.35 FPS` 锁步 + 高速采集自动 `30 FPS` 瞬时切频）**、**两轮裸金属硅片物理极限白皮书（v2）**、**8 大工业与具身智能生产引擎**（6-DoF 抓取、2.5D BEV 导航 + VLA 场景图、Welford `.OBJ` 重建、光学微振仪、850nm 玻璃防撞、三档 HDR 超感知、`ISO/TS 15066` 三维安全光幕、2.5D 散度定理材积与平面度质检），以及 **100% 本地离线 GPU WebGL 4-Tab 工业级工作台（18 个 CLI 子命令）**。
 
 [![Python](https://img.shields.io/badge/Python-3.11--3.14-3776AB?logo=python&logoColor=white)](pyproject.toml)
@@ -13,7 +13,7 @@
 | 文档 | 说明 |
 | --- | --- |
 | 🧪 **[芯片底层寄存器、物理极限与具身选型白皮书（v2 `v0.3.0`）](docs/HARDWARE_LIMITS_BENCHMARK.md)** | 含 Round 1 + Round 2 深水区：`PS1080` / `S2D_TABLE` / USB 矩阵、`67.4 ms` 管线延迟与 TDM、`IR_GAIN <= 127` 7-bit 悬崖、飞点审计、`82°` 掠射悬崖、Sonix XU 与 `37.04 MB/s` 音频审计 |
-| 🤖 **[具身智能、工业安全质检与八大高阶光学应用指南 (`v0.3.2`)](docs/EMBODIED_APPLICATIONS.md)** | 8 大生产级引擎：6-DoF 抓取、2.5D BEV、Welford `.OBJ`、微振仪、玻璃防撞、三档 HDR、`ISO/TS 15066` 安全光幕、2.5D 材积与平面度质检 |
+| 🤖 **[具身智能、工业安全质检与八大高阶光学应用指南 (`v0.3.3`)](docs/EMBODIED_APPLICATIONS.md)** | 8 大生产级引擎：6-DoF 抓取、2.5D BEV、Welford `.OBJ`、微振仪、玻璃防撞、三档 HDR、`ISO/TS 15066` 安全光幕、2.5D 材积与平面度质检 |
 | 📘 **[Linux 实战排障与开发手册](docs/LINUX_PLAYBOOK.md)** | USB 供电跌落排障、`IR_GAIN <= 127` 7-bit 警告、udev 非 seat SSH 权限、`systemd` 常驻部署与 Python SDK 范例 |
 | 📖 **[专业术语全解词典（50 项）](docs/TERMINOLOGY_GUIDE.md)** | 保留行业标准英文 + 一句话物理本质（人话解释）+ 本机实测数值与调参指南 |
 | 🔬 **[Linux 硬件实测探测报告](drivers/linux/HARDWARE_PROBE.md)** | 完整 USB 描述符、V4L2 格式表、ALSA 音频实测与 `dmesg` 根因分析 |
@@ -158,7 +158,7 @@ uv sync --python 3.12
 uv run orbbec-pro studio --host 0.0.0.0 --port 8765
 ```
 
-浏览器访问 `http://<服务器IP>:8765`，即可进入 **`v0.3.2` 4-Tab 工业级工作台**（FastAPI + 100% 本地离线 Three.js WebGL + WebSocket `/ws/stream`，详见 [`docs/EMBODIED_APPLICATIONS.md`](docs/EMBODIED_APPLICATIONS.md)）：
+浏览器访问 `http://<服务器IP>:8765`，即可进入 **`v0.3.3` 4-Tab 工业级工作台**（FastAPI + 100% 本地离线 Three.js WebGL + WebSocket `/ws/stream`，详见 [`docs/EMBODIED_APPLICATIONS.md`](docs/EMBODIED_APPLICATIONS.md)）：
 
 | 工作台标签页 | 核心交互与工程能力 |
 | --- | --- |
@@ -167,13 +167,13 @@ uv run orbbec-pro studio --host 0.0.0.0 --port 8765
 | **Tab 3: `Optical Physics`** | 多帧 **Welford 超融合 `.OBJ` 网格重建**、**非接触式光学微振仪**、**850nm 跨光谱玻璃防撞**、**三档 HDR 深度超感知** 与 **2.5D 材积/平面度质检台** |
 | **Tab 4: `Silicon Limits`** | Round 1 + Round 2 真机 `PS1080` 寄存器、`S2D_TABLE`、USB 矩阵、TDM 延迟、`IR_GAIN <= 127` 悬崖、`82°` 掠射曲线与满载音频报告 |
 
-**`v0.3.2` 核心架构升级**：
+**`v0.3.3` 核心架构升级**：
 - **100% 本地离线 GPU WebGL Three.js 引擎**：内嵌 `three@0.165.0` 与修复裸模块导入的 `OrbitControls.js`（位于 `src/orbbec_pro/static/vendor/`），零外网 CDN 依赖、局域网 `<5 ms` 加载并真正激活浏览器硬件 WebGL 点云渲染 + 预分配显存缓冲。
 - **默认 `1280×1024` 超清红外 (`JPEG Q92`) + 高速采集自动 `30 FPS` 瞬时切频**：微振仪、安全围栏、多帧网格与 HDR 采集期间自动临时切至 `30 FPS` 满速采样，采完无感恢复 `1280×1024` 超清红外。
 - **后台零空转节能架构**：UVC 空闲 `grab-only` 免解码、单通道灰度红外直编、后台线程 JSON 序列化与页面隐藏自动休眠，CPU 占用降低 **`>60%`**。
 - **出厂 `DCRCDIS = -26.3 mm` 硬件双目基线自动读取** 与 **`1280×1024` 5:4 中心裁剪跨分辨率像素对齐**。
 
-**核心基础交互特性（v0.1.1 – v0.3.2）**：
+**核心基础交互特性（v0.1.1 – v0.3.3）**：
 - **`EN·中 / EN / 中文` 三态专业界面 + 悬停物理百科气泡（`#pro-tooltip`）+ 内置词典抽屉（`📖 词典`）**：默认 `EN·中` 模式保留行业标准英文术语并辅以简明中文解释，离线权威版见 [`docs/TERMINOLOGY_GUIDE.md`](docs/TERMINOLOGY_GUIDE.md)（**50 项**术语）。
 - **OpenNI2 `MIRRORING=0` 对齐修复、`Density: 1x/2x/3x`、`Denoise` 时域 EMA、`Color: Auto` 暗光夜视、双击全屏 `#zoom-modal`（快捷键 `1-4`、`← →`、`ESC`）与 `Auto` 声源雷达**。
 

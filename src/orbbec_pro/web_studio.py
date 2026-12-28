@@ -3030,7 +3030,7 @@ def _studio_html() -> str:
       const initW = Math.max(100, container.clientWidth || 640);
       const initH = Math.max(100, container.clientHeight || 480);
       const camera = new THREE.PerspectiveCamera(55, initW / initH, 10, 20000);
-      camera.position.set(-450, 350, -350);
+      camera.position.set(-380, 300, 380);
 
       const renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -3038,13 +3038,13 @@ def _studio_html() -> str:
       container.insertBefore(renderer.domElement, container.firstChild);
 
       const controls = new OrbitControls(camera, renderer.domElement);
-      controls.target.set(0, 0, 1200);
+      controls.target.set(0, 0, -1200);
       controls.enableDamping = true;
       controls.dampingFactor = 0.08;
       controls.update();
 
       const grid = new THREE.GridHelper(4000, 20, 0x1e3a5f, 0x111c2e);
-      grid.position.set(0, -600, 1500);
+      grid.position.set(0, -600, -1500);
       scene.add(grid);
       const axes = new THREE.AxesHelper(350);
       scene.add(axes);
@@ -3087,18 +3087,18 @@ def _studio_html() -> str:
         resize: onResize,
         setPointSize(s) { material.size = s * 3.5; },
         resetView() {
-          camera.position.set(-450, 350, -350);
-          controls.target.set(0, 0, 1200);
+          camera.position.set(-380, 300, 380);
+          controls.target.set(0, 0, -1200);
           controls.update();
         },
         updatePoints(xyz, rgb) {
-          // Flip Y so camera-down becomes world-up in Three.js using pre-allocated GPU buffers
+          // Apply proper 180-deg X-axis rotation (x, -y, -z) [det=+1] from OpenCV (+X right, +Y down, +Z forward) to OpenGL/Three.js (+X right, +Y up, -Z forward)
           const n = Math.min(MAX_PTS, Math.floor(xyz.length / 3));
           for (let i = 0; i < n; i++) {
             const j = i * 3;
             posBuf[j] = xyz[j];
             posBuf[j + 1] = -xyz[j + 1];
-            posBuf[j + 2] = xyz[j + 2];
+            posBuf[j + 2] = -xyz[j + 2];
             colBuf[j] = rgb[j] / 255.0;
             colBuf[j + 1] = rgb[j + 1] / 255.0;
             colBuf[j + 2] = rgb[j + 2] / 255.0;
@@ -5016,7 +5016,7 @@ def create_studio_app(
 
     app = FastAPI(
         title="Orbbec Astra Pro 3D Web Studio",
-        version="0.3.2",
+        version="0.3.3",
         lifespan=lifespan,
     )
     app.state.studio_state = state

@@ -340,7 +340,7 @@ def fake_perception_module(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_studio_index_and_telemetry() -> None:
     cam = FakeAstraProCamera()
     app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
-    assert app.version == "0.3.2"
+    assert app.version == "0.3.3"
     with TestClient(app) as client:
         assert cam.is_running is True
 
@@ -352,6 +352,10 @@ def test_studio_index_and_telemetry() -> None:
         assert "unpkg.com" not in r_home.text
         assert "FallbackCanvas2DRenderer" in r_home.text
         assert "/ws/stream" in r_home.text
+        # Verify proper SO(3) OpenCV-to-WebGL coordinate mapping (no left-right mirroring)
+        assert "posBuf[j + 1] = -xyz[j + 1];" in r_home.text
+        assert "posBuf[j + 2] = -xyz[j + 2];" in r_home.text
+        assert "controls.target.set(0, 0, -1200);" in r_home.text
         assert 'id="lang-mode"' in r_home.text
         assert "EN·中" in r_home.text
         assert "orbbec_lang_mode" in r_home.text

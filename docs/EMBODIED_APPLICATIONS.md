@@ -1,6 +1,6 @@
-# orbbec-pro v0.3.2 具身智能、工业安全质检与跨界高阶光学应用工程指南
+# orbbec-pro v0.3.3 具身智能、工业安全质检与跨界高阶光学应用工程指南
 
-> 在摸清 Orbbec Astra Pro 的两轮裸金属硅片物理极限（见 [`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)）之后，`orbbec-pro v0.3.2` 将这台百元级经典结构光相机直接打造成了**八大生产级空间感知与工业引擎**，全部采用向量化纯几何/信号处理实现（无重型深度学习依赖、CPU 实时运行），并统一接入 **100% 本地离线 GPU WebGL 4-Tab 工业级工作台** 与 **18 个 `orbbec-pro` CLI 子命令**。
+> 在摸清 Orbbec Astra Pro 的两轮裸金属硅片物理极限（见 [`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)）之后，`orbbec-pro v0.3.3` 将这台百元级经典结构光相机直接打造成了**八大生产级空间感知与工业引擎**，全部采用向量化纯几何/信号处理实现（无重型深度学习依赖、CPU 实时运行），并统一接入 **100% 本地离线 GPU WebGL 4-Tab 工业级工作台** 与 **18 个 `orbbec-pro` CLI 子命令**。
 
 ---
 

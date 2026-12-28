@@ -226,9 +226,9 @@ uv run orbbec-pro audio-doa --duration 2.0 --gain-db 24.0 --save-wav output/doa.
 
 ### 2.6 Web 4-Tab 工作台与 `systemd` 常驻守护进程部署（SSH 服务器）
 
-在无头 Linux/SSH 服务器上长期运行 WebGL 3D Studio，建议通过 `systemd` 托管 `orbbec-pro studio`。`v0.3.2` 提供 **8 大生产引擎 + 18 个 CLI 子命令**，统一接入 **100% 本地离线 GPU WebGL 4-Tab 工业级工作台**：`3D Studio` | `Embodied Robotics` | `Optical Physics` | `Silicon Limits`（完整说明与 CLI 安全用法见 [`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)）。
+在无头 Linux/SSH 服务器上长期运行 WebGL 3D Studio，建议通过 `systemd` 托管 `orbbec-pro studio`。`v0.3.3` 提供 **8 大生产引擎 + 18 个 CLI 子命令**，统一接入 **100% 本地离线 GPU WebGL 4-Tab 工业级工作台**：`3D Studio` | `Embodied Robotics` | `Optical Physics` | `Silicon Limits`（完整说明与 CLI 安全用法见 [`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)）。
 
-#### Studio 界面关键功能与调优指南（`v0.3.2` 架构升级）
+#### Studio 界面关键功能与调优指南（`v0.3.3` 架构升级）
 - **100% 本地离线 GPU WebGL Three.js 引擎**：内嵌 `three@0.165.0` 与修复裸模块导入的 `OrbitControls.js`（`src/orbbec_pro/static/vendor/`），零外网 CDN 依赖、局域网 `<5 ms` 加载并真正激活浏览器硬件 WebGL 点云渲染 + 预分配显存缓冲。
 - **默认 `1280×1024` 超清红外 (`JPEG Q92`) + 高速采集自动 `30 FPS` 瞬时切频**：启动默认直开 **`1280×1024 SXGA (1.31MP, JPEG Q92)`** 呈现 `4.27×` 细腻红外画质（与 Depth 同开时共享 CMOS 时钟 `7.35 FPS`）；在微振仪、安全围栏、多帧网格与 HDR 采集期间**自动临时切至 `30 FPS` 满速采样，采完无感恢复 `1280×1024` 超清红外**；也可手动切至 `640×480@30` 跑满 **`29.72 FPS`** 同步流。`IR Filter` 提供 **`soft`**、**`despeckle`** 与 **`speckle`** 三模式实时切换。
 - **后台零空转节能架构**：UVC 空闲 `grab-only` 免解码、单通道灰度红外直编、后台线程 JSON 序列化与页面隐藏自动休眠，CPU 占用降低 **`>60%`**。
@@ -369,7 +369,7 @@ with AstraProCamera(enable_depth=False, enable_rgb=False, enable_ir=True) as cam
     cv2.imwrite("output/ir_pas.png", normalize_ir_u8(passive_ir, clahe=True))
 ```
 
-> **提示（v0.1.4 / v0.3.2）**：在支持原生 SXGA 的设备上，可通过 `cam.set_ir_resolution()` 切换至 **`1280×1024 @ 30 FPS`** `(与 Depth 同开时共享 CMOS 7.35 FPS；单开 IR 或 640×480 为 30 FPS)`，并配合 `orbbec_pro.pointcloud.enhance_ir_frame()` 在 `"soft"`（`gamma=0.72` + 时域 EMA）、`"despeckle"`（开激光散斑滤除平滑夜视）与 `"speckle"`（CLAHE 高对比度散斑）三模式间切换。
+> **提示（v0.1.4 / v0.3.3）**：在支持原生 SXGA 的设备上，可通过 `cam.set_ir_resolution()` 切换至 **`1280×1024 @ 30 FPS`** `(与 Depth 同开时共享 CMOS 7.35 FPS；单开 IR 或 640×480 为 30 FPS)`，并配合 `orbbec_pro.pointcloud.enhance_ir_frame()` 在 `"soft"`（`gamma=0.72` + 时域 EMA）、`"despeckle"`（开激光散斑滤除平滑夜视）与 `"speckle"`（CLAHE 高对比度散斑）三模式间切换。
 
 ### 3.4 双麦录音与 GCC-PHAT 声源定位（DOA）
 
@@ -430,7 +430,7 @@ with AstraProCamera(precision=DepthPrecision.MM_1) as cam, BodyGestureTracker3D(
 
 - 项目主页与架构概览：[`README.md`](../README.md)
 - 芯片底层寄存器、物理极限与具身选型白皮书（v2 `v0.3.0`）：[`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)
-- 具身智能、工业安全质检与八大高阶光学应用指南（`v0.3.2`）：[`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)
+- 具身智能、工业安全质检与八大高阶光学应用指南（`v0.3.3`）：[`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)
 - 3D 结构光、红外光学、具身智能、硅片极限与工业安全质检术语全解词典（50 项）：[`docs/TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md)
 - 版本变更日志：[`CHANGELOG.md`](../CHANGELOG.md)
 - Linux 完整探测记录与描述符清单：[`drivers/linux/HARDWARE_PROBE.md`](../drivers/linux/HARDWARE_PROBE.md)

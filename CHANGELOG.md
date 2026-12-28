@@ -6,6 +6,14 @@
 
 ---
 
+## [v0.3.3] — 2026-12-28
+
+### Fixed
+- **修复 WebGL Three.js 3D 点云手性/左右镜像反转 Bug（`det = -1` → `SO(3)` `det = +1`）**：在 `src/orbbec_pro/web_studio.py` 的 `initPointCloudRenderer` / `updatePoints` 中，原实现将 OpenCV 相机坐标 `(+X 右, +Y 下, +Z 前)` 映射为 `(x, -y, +z)`（仅翻转 `Y` 轴，行列式 `det = -1`，构成非固有镜像反射），同时观察相机从 `(-450, 350, -350)` 朝 `+Z (0, 0, 1200)` 观测，导致右手系 Three.js 中屏幕右方变成 `(0,0,1) × (0,1,0) = -X`，使 3D 点云相对 2D RGB/Depth/IR 画面左右镜像翻转。现修正为绕 `+X` 轴旋转 `180°` 的刚体变换 `(x, -y, -z)`（`SO(3)` $R_x(180^\circ)$，`det = +1`），并将初始/复位观察视角更新为 `camera.position.set(-380, 300, 380)`、`controls.target.set(0, 0, -1200)` 与 `grid.position.set(0, -600, -1500)`，使屏幕右方与 2D 视窗严格 1:1 对齐。
+- **优化 WebSocket 帧推流主循环 CPU 开销**：在 `src/orbbec_pro/cli.py` 启动参数中启用 `ws_per_message_deflate=False`，避免对已压缩 JPEG/二进制点云重复执行 deflate 压缩，将主 asyncio 事件循环 CPU 占用从 **`43%`** 降至 **`0.7%`**。
+
+---
+
 ## [v0.3.2] — 2026-12-28
 
 ### Added
