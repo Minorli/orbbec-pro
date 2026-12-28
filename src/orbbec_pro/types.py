@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+import math
 from typing import Any
 
 import numpy as np
@@ -45,17 +46,36 @@ class CameraIntrinsics:
             vfov_rad=self.vfov_rad,
         )
 
+    def scaled_square_pixels(self, target_width: int, target_height: int) -> CameraIntrinsics:
+        """Scale intrinsics preserving square pixels (horizontal FOV lock + vertical center crop)."""
+        if target_width == self.width and target_height == self.height:
+            return self
+        sx = target_width / float(self.width)
+        new_fx = self.fx * sx
+        new_fy = self.fy * sx
+        new_vfov = 2.0 * math.atan(float(target_height) / (2.0 * new_fy))
+        return CameraIntrinsics(
+            width=target_width,
+            height=target_height,
+            fx=new_fx,
+            fy=new_fy,
+            cx=target_width / 2.0,
+            cy=target_height / 2.0,
+            hfov_rad=self.hfov_rad,
+            vfov_rad=new_vfov,
+        )
+
 
 @dataclass(frozen=True)
 class StereoExtrinsics:
     """Rigid transformation P_rgb = R @ P_depth + t_mm mapping 3D depth points (mm) into RGB camera frame."""
 
     rotation: NDArray[np.float64]        # shape (3, 3)
-    translation_mm: NDArray[np.float64]  # shape (3,), nominal Astra Pro baseline [-25.0, 0.0, 0.0] mm
+    translation_mm: NDArray[np.float64]  # shape (3,), nominal Astra Pro baseline [-26.3, 0.0, 0.0] mm
 
     @classmethod
-    def astra_pro_nominal(cls, baseline_x_mm: float = -25.0) -> StereoExtrinsics:
-        """Factory nominal extrinsics for Orbbec Astra Pro (RGB sensor ~25mm offset from IR/Depth receiver)."""
+    def astra_pro_nominal(cls, baseline_x_mm: float = -26.3) -> StereoExtrinsics:
+        """Factory nominal extrinsics for Orbbec Astra Pro (RGB sensor ~26.3mm offset from IR/Depth receiver)."""
         return cls(
             rotation=np.eye(3, dtype=np.float64),
             translation_mm=np.array([baseline_x_mm, 0.0, 0.0], dtype=np.float64),

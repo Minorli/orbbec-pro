@@ -464,3 +464,68 @@ def test_liveness_pose_invariant_tilted_real_face_and_range_and_offline(tmp_path
         # Depth-only fallback pose processing executes cleanly without raising
         pose = offline_body.process(_make_bundle(bundle.depth.depth_mm, with_rgb=False))
         assert pose.timestamp_ns == bundle.depth.timestamp_ns
+
+
+def test_liveness_cross_res_sxga_1280x1024_ir_alignment() -> None:
+    """AUD-01/AUD-10 regression: 1280x1024 SXGA IR with dead-black top-left 640x480 quadrant passes."""
+
+    def real_face(x: np.ndarray, y: np.ndarray, z0: float) -> np.ndarray:
+        cranial = (x ** 2) / (2.0 * 90.0) + (y ** 2) / (2.0 * 125.0)
+        nose = 18.0 * np.exp(-((x ** 2) / (2.0 * 14.0 ** 2) + ((y - 3.0) ** 2) / (2.0 * 18.0 ** 2)))
+        return z0 + cranial - nose
+
+    base_bundle, ext, bbox = _synthetic_face_setup(real_face, z_base_mm=620.0, noise_mm=0.3)
+
+    # Place realistic 850nm skin reflectance in the center of 1280x1024 SXGA IR
+    # while leaving the entire top-left 640x480 quadrant dead-black (0)!
+    # Unaligned 640x480 indexing would read 100% zeros and falsely flag IR_DEAD_BLACK_SPOOF.
+    ir_sxga = np.zeros((1024, 1280), dtype=np.uint16)
+    ir_sxga[300:724, 440:840] = 320
+    ir_sxga[:480, :640] = 0
+
+    bundle = _make_bundle(base_bundle.depth.depth_mm, ir_u16=ir_sxga)
+    with FaceLivenessEngine3D(model_dir=MODEL_CACHE_DIR, allow_download=False) as engine:
+        verdict = engine.evaluate(bundle, extrinsics=ext, face_bbox_override=bbox)
+
+    assert verdict.face_detected is True
+    assert verdict.ir_skin_reflectance_ok is True, f"IR cue failed: {verdict.reject_reasons}"
+    assert verdict.is_live_3d_face is True, f"Unexpected rejections: {verdict.reject_reasons}"
+
+    # Also verify bbox_fallback scaling when depth is empty and RGB is 1280x720
+    rgb_720 = RGBFrame(
+        bgr=np.full((720, 1280, 3), 120, dtype=np.uint8),
+        timestamp_ns=1_000_000_000,
+        frame_index=1,
+        intrinsics=DEFAULT_RGB_INTRINSICS_640X480.scaled_square_pixels(1280, 720),
+    )
+    empty_depth = DepthFrame(
+        raw=np.zeros((480, 640), dtype=np.uint16),
+        depth_mm=np.zeros((480, 640), dtype=np.float32),
+        precision=DepthPrecision.UM_100,
+        timestamp_ns=1_000_000_000,
+        device_timestamp_us=1_000_000,
+        frame_index=1,
+        intrinsics=DEFAULT_DEPTH_INTRINSICS_640X480,
+    )
+    ir_sxga_center = np.zeros((1024, 1280), dtype=np.uint16)
+    ir_sxga_center[360:700, 480:800] = 340
+    ir_sxga_center[:480, :640] = 0
+    fb_bundle = SyncedFrameBundle(
+        depth=empty_depth,
+        rgb=rgb_720,
+        ir=IRFrame(
+            ir_u16=ir_sxga_center,
+            laser_enabled=True,
+            timestamp_ns=1_000_000_000,
+            device_timestamp_us=1_000_000,
+            frame_index=1,
+        ),
+    )
+    with FaceLivenessEngine3D(model_dir=MODEL_CACHE_DIR, allow_download=False) as engine:
+        fb_verdict = engine.evaluate(
+            fb_bundle,
+            extrinsics=ext,
+            face_bbox_override=(480, 220, 320, 320),
+        )
+    assert fb_verdict.ir_skin_reflectance_ok is True
+    assert "IR_DEAD_BLACK_SPOOF" not in fb_verdict.reject_reasons

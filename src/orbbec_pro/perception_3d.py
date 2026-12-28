@@ -25,6 +25,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+from orbbec_pro.pointcloud import align_ir_to_depth_grid
 from orbbec_pro.types import (
     BodyPose3D,
     CameraIntrinsics,
@@ -987,9 +988,15 @@ class FaceLivenessEngine3D:
         v_d: NDArray[np.float64],
         in_ellipse_mask: NDArray[np.bool_],
         bbox_fallback: tuple[int, int, int, int],
+        depth_hw: tuple[int, int] | None = None,
+        ref_hw: tuple[int, int] | None = None,
     ) -> tuple[bool, list[str]]:
         """Evaluate 850nm IR face reflectance for dead-black or clipped specular glare spoofs."""
-        ir_img = ir.ir_u16
+        ir_img = (
+            align_ir_to_depth_grid(ir.ir_u16, depth_hw)
+            if depth_hw is not None
+            else ir.ir_u16
+        )
         h_ir, w_ir = ir_img.shape[:2]
 
         if np.any(in_ellipse_mask):
@@ -998,8 +1005,16 @@ class FaceLivenessEngine3D:
             samples = ir_img[vi, ui]
         else:
             x, y, bw, bh = bbox_fallback
-            x0, y0 = max(0, x), max(0, y)
-            x1, y1 = min(w_ir, x + bw), min(h_ir, y + bh)
+            if ref_hw is not None and ref_hw[0] > 0 and ref_hw[1] > 0:
+                sx = w_ir / float(ref_hw[1])
+                sy = h_ir / float(ref_hw[0])
+                x0 = max(0, int(math.floor(x * sx)))
+                y0 = max(0, int(math.floor(y * sy)))
+                x1 = min(w_ir, int(math.ceil((x + bw) * sx)))
+                y1 = min(h_ir, int(math.ceil((y + bh) * sy)))
+            else:
+                x0, y0 = max(0, x), max(0, y)
+                x1, y1 = min(w_ir, x + bw), min(h_ir, y + bh)
             samples = ir_img[y0:y1, x0:x1].ravel()
 
         if samples.size == 0:
@@ -1118,7 +1133,13 @@ class FaceLivenessEngine3D:
             ir_ok, ir_reasons = (None, [])
             if bundle.ir is not None:
                 ir_ok, ir_reasons = self._evaluate_ir_cue(
-                    bundle.ir, np.empty(0), np.empty(0), np.empty(0, dtype=bool), face.bbox_xywh
+                    bundle.ir,
+                    np.empty(0),
+                    np.empty(0),
+                    np.empty(0, dtype=bool),
+                    face.bbox_xywh,
+                    depth_hw=(h_d, w_d),
+                    ref_hw=(ref_intr.height, ref_intr.width),
                 )
             return LivenessVerdict(
                 is_live_3d_face=False,
@@ -1167,7 +1188,13 @@ class FaceLivenessEngine3D:
             ir_ok, ir_reasons = (None, [])
             if bundle.ir is not None:
                 ir_ok, ir_reasons = self._evaluate_ir_cue(
-                    bundle.ir, us_f, vs_f, in_core_ellipse, face.bbox_xywh
+                    bundle.ir,
+                    us_f,
+                    vs_f,
+                    in_core_ellipse,
+                    face.bbox_xywh,
+                    depth_hw=(h_d, w_d),
+                    ref_hw=(ref_intr.height, ref_intr.width),
                 )
             return LivenessVerdict(
                 is_live_3d_face=False,
@@ -1209,7 +1236,13 @@ class FaceLivenessEngine3D:
         ir_skin_ok: bool | None = None
         if bundle.ir is not None:
             ir_skin_ok, ir_reasons = self._evaluate_ir_cue(
-                bundle.ir, us_f, vs_f, core_face_mask, face.bbox_xywh
+                bundle.ir,
+                us_f,
+                vs_f,
+                core_face_mask,
+                face.bbox_xywh,
+                depth_hw=(h_d, w_d),
+                ref_hw=(ref_intr.height, ref_intr.width),
             )
             reject_reasons.extend(ir_reasons)
 

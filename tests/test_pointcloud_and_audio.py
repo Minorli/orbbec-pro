@@ -16,6 +16,7 @@ from orbbec_pro.audio_array import (
     set_mic_gain_db,
 )
 from orbbec_pro.pointcloud import (
+    align_ir_to_depth_grid,
     align_rgb_to_depth,
     colorize_depth,
     depth_to_pointcloud,
@@ -325,3 +326,124 @@ def test_live_astra_audio_if_present() -> None:
     doa = estimate_sound_doa(chunk)
     assert -90.0 <= doa.azimuth_deg <= 90.0
     assert 0.0 <= doa.confidence <= 1.0
+
+
+def test_align_ir_to_depth_grid_sxga_center_crop() -> None:
+    """AUD-10: 1280x1024 SXGA 5:4 IR center-crops [32:992, :] before resizing to 4:3 depth grid."""
+    ir_sxga = np.zeros((1024, 1280), dtype=np.uint16)
+    # Mark top/bottom 32px crop borders with 999 (must be cropped away!)
+    ir_sxga[:32, :] = 999
+    ir_sxga[992:, :] = 999
+    # Mark exact active 4:3 pixel corresponding to depth (v=100, u=200) -> IR y=[232:234], x=[400:402]
+    ir_sxga[232:234, 400:402] = 500
+
+    aligned = align_ir_to_depth_grid(ir_sxga, (480, 640))
+    assert aligned.shape == (480, 640)
+    assert aligned.dtype == np.uint16
+    assert int(aligned[0, :].max()) == 0
+    assert int(aligned[-1, :].max()) == 0
+    assert int(aligned[100, 200]) == 500
+
+    # Same-shape fast path returns identical array without copy
+    same = align_ir_to_depth_grid(aligned, (480, 640))
+    assert same is aligned
+
+    # Quarter-VGA 4:3 target (240, 320) also center-crops SXGA
+    qvga = align_ir_to_depth_grid(ir_sxga, (240, 320))
+    assert qvga.shape == (240, 320)
+    assert int(qvga[0, :].max()) == 0
+
+
+def test_square_pixel_intrinsics_factory_baseline_and_safety_guards() -> None:
+    """Verify AUD-05 square-pixel 720p intrinsics, AUD-06 -26.3mm baseline, AUD-03 gain guard, and PEP 562."""
+    import math
+    import orbbec_pro
+    from orbbec_pro.hal import AstraProCamera
+
+    intr_720 = DEFAULT_RGB_INTRINSICS_640X480.scaled_square_pixels(1280, 720)
+    assert intr_720.width == 1280 and intr_720.height == 720
+    assert intr_720.fx == pytest.approx(intr_720.fy, rel=1e-9)
+    assert intr_720.fx == pytest.approx(DEFAULT_RGB_INTRINSICS_640X480.fx * 2.0, rel=1e-9)
+    assert intr_720.cx == 640.0 and intr_720.cy == 360.0
+    assert intr_720.vfov_rad == pytest.approx(
+        2.0 * math.atan(720.0 / (2.0 * intr_720.fy)), rel=1e-9
+    )
+
+    ext_default = StereoExtrinsics.astra_pro_nominal()
+    assert ext_default.translation_mm[0] == pytest.approx(-26.3)
+
+    # AUD-03 hardware safety bounds on unstarted camera (raised before touching device)
+    cam = AstraProCamera(enable_depth=False, enable_rgb=False)
+    with pytest.raises(ValueError, match="safe hardware range"):
+        cam.set_ir_gain(0)
+    with pytest.raises(ValueError, match="safe hardware range"):
+        cam.set_ir_gain(128)
+    with pytest.raises(ValueError, match="valid hardware range"):
+        cam.set_ir_exposure(-1)
+    with pytest.raises(ValueError, match="valid hardware range"):
+        cam.set_ir_exposure(100001)
+
+    # AUD-15 PEP 562 lazy top-level exports & version
+    assert orbbec_pro.__version__ == "0.3.2"
+    assert orbbec_pro.AstraProCamera is AstraProCamera
+    assert "HDRDepthFusionEngine" in dir(orbbec_pro)
+    assert "TabletopGraspPlanner3D" in dir(orbbec_pro)
+
+
+def test_uvc_lazy_mjpg_decode_idle_and_wake(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AUD-04/AUD-09: OrbbecUVCCamera drains via grab() when idle and wakes retrieve() on get_latest()."""
+    import cv2
+    from orbbec_pro.rgb_uvc import OrbbecUVCCamera
+
+    class _FakeCap:
+        def __init__(self) -> None:
+            self.grabs = 0
+            self.retrieves = 0
+            self.released = False
+
+        def isOpened(self) -> bool:
+            return True
+
+        def set(self, prop: int, val: float) -> bool:
+            return True
+
+        def grab(self) -> bool:
+            self.grabs += 1
+            time.sleep(0.005)
+            return True
+
+        def retrieve(self) -> tuple[bool, np.ndarray]:
+            self.retrieves += 1
+            frame = np.full((720, 1280, 3), self.retrieves % 255, dtype=np.uint8)
+            return True, frame
+
+        def release(self) -> None:
+            self.released = True
+
+    fake_cap = _FakeCap()
+    monkeypatch.setattr(cv2, "VideoCapture", lambda *args, **kwargs: fake_cap)
+
+    cam = OrbbecUVCCamera(device="/dev/fake-video0", width=1280, height=720, fps=30)
+    cam._idle_threshold_ns = 60_000_000  # 60ms for fast deterministic test
+    cam.start()
+    try:
+        # Wait for first frame + enter idle grab-only mode
+        time.sleep(0.15)
+        grabs_idle_0 = fake_cap.grabs
+        retrieves_idle_0 = fake_cap.retrieves
+        assert retrieves_idle_0 == 1, f"Expected exactly 1 initial retrieve while idle, got {retrieves_idle_0}"
+
+        # Stay idle for 80ms: grabs keep incrementing, retrieves stay flat!
+        time.sleep(0.08)
+        assert fake_cap.grabs > grabs_idle_0 + 5
+        assert fake_cap.retrieves == retrieves_idle_0
+
+        # Wake via get_latest(): must trigger fresh retrieve() and return square-pixel 720p intrinsics
+        frame = cam.get_latest(timeout_ms=500, copy=True)
+        assert frame is not None
+        assert frame.bgr.shape == (720, 1280, 3)
+        assert frame.intrinsics.fx == pytest.approx(frame.intrinsics.fy, rel=1e-9)
+        assert fake_cap.retrieves > retrieves_idle_0
+    finally:
+        cam.stop()
+    assert fake_cap.released is True

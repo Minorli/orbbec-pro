@@ -1,7 +1,7 @@
 # orbbec-pro — Orbbec Astra Pro 跨平台 3D 结构光 HAL、多传感器实验台与空间感知套件
 
-> **为被官方 SDK 抛弃的经典双目结构光相机 Orbbec Astra Pro（`2bc5:0403` + `2bc5:0501`）重塑完整工业级工程栈（`v0.3.0`）。**  
-> 无需内核扩展（kext）、无需关闭 SIP、无需 root 权限：在 **Linux (`x86_64` / `arm64`)** 与 **macOS (Apple Silicon `arm64` / Intel `x86_64`)** 上原生解锁 **0.1 mm 亚毫米级深度**、**`triple_vga` 三流 `29.72 FPS` 锁步并发（及原生 `1280×1024` 16-bit 850nm IR / 静态超分深度）**、**两轮裸金属硅片物理极限白皮书（v2）**、**8 大工业与具身智能生产引擎**（6-DoF 抓取、2.5D BEV 导航 + VLA 场景图、Welford `.OBJ` 重建、光学微振仪、850nm 玻璃防撞、三档 HDR 超感知、`ISO/TS 15066` 三维安全光幕、2.5D 散度定理材积与平面度质检），以及 **4-Tab 工业级 WebGL 工作台（18 个 CLI 子命令）**。
+> **为被官方 SDK 抛弃的经典双目结构光相机 Orbbec Astra Pro（`2bc5:0403` + `2bc5:0501`）重塑完整工业级工程栈（`v0.3.2`）。**  
+> 无需内核扩展（kext）、无需关闭 SIP、无需 root 权限：在 **Linux (`x86_64` / `arm64`)** 与 **macOS (Apple Silicon `arm64` / Intel `x86_64`)** 上原生解锁 **0.1 mm 亚毫米级深度**、**`triple_vga` 三流 `29.72 FPS` 锁步并发（及默认 `1280×1024` 超清红外 `7.35 FPS` 锁步 + 高速采集自动 `30 FPS` 瞬时切频）**、**两轮裸金属硅片物理极限白皮书（v2）**、**8 大工业与具身智能生产引擎**（6-DoF 抓取、2.5D BEV 导航 + VLA 场景图、Welford `.OBJ` 重建、光学微振仪、850nm 玻璃防撞、三档 HDR 超感知、`ISO/TS 15066` 三维安全光幕、2.5D 散度定理材积与平面度质检），以及 **100% 本地离线 GPU WebGL 4-Tab 工业级工作台（18 个 CLI 子命令）**。
 
 [![Python](https://img.shields.io/badge/Python-3.11--3.14-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20(arm64%20%2F%20x86__64)-2ea44f)](drivers/macos/MACOS_ARCHITECTURE.md)
@@ -13,7 +13,7 @@
 | 文档 | 说明 |
 | --- | --- |
 | 🧪 **[芯片底层寄存器、物理极限与具身选型白皮书（v2 `v0.3.0`）](docs/HARDWARE_LIMITS_BENCHMARK.md)** | 含 Round 1 + Round 2 深水区：`PS1080` / `S2D_TABLE` / USB 矩阵、`67.4 ms` 管线延迟与 TDM、`IR_GAIN <= 127` 7-bit 悬崖、飞点审计、`82°` 掠射悬崖、Sonix XU 与 `37.04 MB/s` 音频审计 |
-| 🤖 **[具身智能、工业安全质检与八大高阶光学应用指南 (`v0.3.0`)](docs/EMBODIED_APPLICATIONS.md)** | 8 大生产级引擎：6-DoF 抓取、2.5D BEV、Welford `.OBJ`、微振仪、玻璃防撞、三档 HDR、`ISO/TS 15066` 安全光幕、2.5D 材积与平面度质检 |
+| 🤖 **[具身智能、工业安全质检与八大高阶光学应用指南 (`v0.3.2`)](docs/EMBODIED_APPLICATIONS.md)** | 8 大生产级引擎：6-DoF 抓取、2.5D BEV、Welford `.OBJ`、微振仪、玻璃防撞、三档 HDR、`ISO/TS 15066` 安全光幕、2.5D 材积与平面度质检 |
 | 📘 **[Linux 实战排障与开发手册](docs/LINUX_PLAYBOOK.md)** | USB 供电跌落排障、`IR_GAIN <= 127` 7-bit 警告、udev 非 seat SSH 权限、`systemd` 常驻部署与 Python SDK 范例 |
 | 📖 **[专业术语全解词典（50 项）](docs/TERMINOLOGY_GUIDE.md)** | 保留行业标准英文 + 一句话物理本质（人话解释）+ 本机实测数值与调参指南 |
 | 🔬 **[Linux 硬件实测探测报告](drivers/linux/HARDWARE_PROBE.md)** | 完整 USB 描述符、V4L2 格式表、ALSA 音频实测与 `dmesg` 根因分析 |
@@ -127,7 +127,7 @@ Host USB Root Port (xHCI, 480 Mbps)
 
 1. **0.1 mm 亚毫米级真实物理深度 (`DEPTH_100_UM`)**：直接启用 `ONI_PIXEL_FORMAT_DEPTH_100_UM (101)`（`uint16 × 0.1 mm`，`S2D_TABLE` 硬顶 `6489.1 mm`），并支持与 `1 mm` (`DEPTH_1_MM`, `100`, `9851.0 mm`) 热切换；真机验证 **8 种硬件 Depth 模式**，且 **`1280×1024 @ 7.35 FPS`** 经 MTF 证实蕴含 **`3.074×`** 真实高频边缘细节。
 2. **三流 `29.72 FPS` 并发与原生 `1280×1024` SXGA 红外**：UVC RGB 优先协商 `MJPG` 压缩流（节省 USB 2.0 带宽）。`triple_vga_depth_rgb_ir640` 实测 Depth **`29.714`** + IR **`29.716 FPS`** 锁步无饱和（`24.51 MB/s`）；切至原生 **`1280×1024`**（`4.27×` 像素密度，共 **21 种硬件 IR 模式**）用于静态精检时会触发**共享单色 CMOS 时钟锁定**使 Depth+IR 同步降至 **`7.35 FPS`**（详见 [白皮书 §2.3](docs/HARDWARE_LIMITS_BENCHMARK.md#23-三大关键底层架构发现)）。
-3. **三模式 16-bit IR 管线与 MX400 激光看门狗抑制**：内置 `enhance_ir_frame()` 提供 **`soft`**（`gamma=0.72` + 16-bit 时域 EMA + JPEG Q88，消除 `8×8` CLAHE 分块颗粒）、**`despeckle`**（`1280×1024` 中值脉冲抑制 + 保边双边滤波 + 时域 EMA，**开着 3D 激光也能滤除 2–4px DOE 散斑获得平滑 850nm 夜视**）与 **`speckle`**（高对比度 CLAHE 散斑检视）；同时联动关闭 `XN_MODULE_PROPERTY_APC_ENABLED (0x1080FF91)` 与 `OBEXTENSION_ID_LASER_EN (15)` 抑制 ~60 ms 看门狗自动重亮，支持零散斑被动 850nm NIR 采集（拉普拉斯散斑能量降低 **4655.5x**）。
+3. **三模式 16-bit IR 管线与 MX400 激光看门狗抑制**：内置 `enhance_ir_frame()` 提供 **`soft`**（`gamma=0.72` + 16-bit 时域 EMA + JPEG Q92/Q88，消除 `8×8` CLAHE 分块颗粒）、**`despeckle`**（`1280×1024` 中值脉冲抑制 + 保边双边滤波 + 时域 EMA，**开着 3D 激光也能滤除 2–4px DOE 散斑获得平滑 850nm 夜视**）与 **`speckle`**（高对比度 CLAHE 散斑检视）；同时联动关闭 `XN_MODULE_PROPERTY_APC_ENABLED (0x1080FF91)` 与 `OBEXTENSION_ID_LASER_EN (15)` 抑制 **`~130 ms`** 看门狗自动重亮（FW `5.8.22` 实测），支持零散斑被动 850nm NIR 采集（拉普拉斯散斑能量降低 **4655.5x**）。
 4. **GCC-PHAT 双麦声源定位 (DOA)**：面向 Astra Pro 内置双麦阵列（间距 `56 mm`，`16 kHz S16_LE`），采用带通 `[150, 7200] Hz` PHAT 加权 + **16× 频域零填充 IFFT 插值** + 抛物线亚采样峰值细化，输出 `[-90°, +90°]` 方位角、微秒级 TDOA、置信度与主频。
 5. **glibc 2.40+ 安全退出机制**：Linux 预编译 `libOpenNI2.so` 在高版本 glibc 下调用 `oniShutdown()` 易触发 `dlclose` 析构崩溃；本项目底层 `openni2_bindings.py` 严格只关闭流与设备句柄，从根源消除退出段错误。
 
@@ -158,7 +158,7 @@ uv sync --python 3.12
 uv run orbbec-pro studio --host 0.0.0.0 --port 8765
 ```
 
-浏览器访问 `http://<服务器IP>:8765`，即可进入 **`v0.3.0` 4-Tab 工业级工作台**（FastAPI + Three.js WebGL + WebSocket `/ws/stream`，详见 [`docs/EMBODIED_APPLICATIONS.md`](docs/EMBODIED_APPLICATIONS.md)）：
+浏览器访问 `http://<服务器IP>:8765`，即可进入 **`v0.3.2` 4-Tab 工业级工作台**（FastAPI + 100% 本地离线 Three.js WebGL + WebSocket `/ws/stream`，详见 [`docs/EMBODIED_APPLICATIONS.md`](docs/EMBODIED_APPLICATIONS.md)）：
 
 | 工作台标签页 | 核心交互与工程能力 |
 | --- | --- |
@@ -167,7 +167,13 @@ uv run orbbec-pro studio --host 0.0.0.0 --port 8765
 | **Tab 3: `Optical Physics`** | 多帧 **Welford 超融合 `.OBJ` 网格重建**、**非接触式光学微振仪**、**850nm 跨光谱玻璃防撞**、**三档 HDR 深度超感知** 与 **2.5D 材积/平面度质检台** |
 | **Tab 4: `Silicon Limits`** | Round 1 + Round 2 真机 `PS1080` 寄存器、`S2D_TABLE`、USB 矩阵、TDM 延迟、`IR_GAIN <= 127` 悬崖、`82°` 掠射曲线与满载音频报告 |
 
-**核心基础交互特性（v0.1.1 – v0.3.0）**：
+**`v0.3.2` 核心架构升级**：
+- **100% 本地离线 GPU WebGL Three.js 引擎**：内嵌 `three@0.165.0` 与修复裸模块导入的 `OrbitControls.js`（位于 `src/orbbec_pro/static/vendor/`），零外网 CDN 依赖、局域网 `<5 ms` 加载并真正激活浏览器硬件 WebGL 点云渲染 + 预分配显存缓冲。
+- **默认 `1280×1024` 超清红外 (`JPEG Q92`) + 高速采集自动 `30 FPS` 瞬时切频**：微振仪、安全围栏、多帧网格与 HDR 采集期间自动临时切至 `30 FPS` 满速采样，采完无感恢复 `1280×1024` 超清红外。
+- **后台零空转节能架构**：UVC 空闲 `grab-only` 免解码、单通道灰度红外直编、后台线程 JSON 序列化与页面隐藏自动休眠，CPU 占用降低 **`>60%`**。
+- **出厂 `DCRCDIS = -26.3 mm` 硬件双目基线自动读取** 与 **`1280×1024` 5:4 中心裁剪跨分辨率像素对齐**。
+
+**核心基础交互特性（v0.1.1 – v0.3.2）**：
 - **`EN·中 / EN / 中文` 三态专业界面 + 悬停物理百科气泡（`#pro-tooltip`）+ 内置词典抽屉（`📖 词典`）**：默认 `EN·中` 模式保留行业标准英文术语并辅以简明中文解释，离线权威版见 [`docs/TERMINOLOGY_GUIDE.md`](docs/TERMINOLOGY_GUIDE.md)（**50 项**术语）。
 - **OpenNI2 `MIRRORING=0` 对齐修复、`Density: 1x/2x/3x`、`Denoise` 时域 EMA、`Color: Auto` 暗光夜视、双击全屏 `#zoom-modal`（快捷键 `1-4`、`← →`、`ESC`）与 `Auto` 声源雷达**。
 
@@ -178,21 +184,21 @@ uv run orbbec-pro studio --host 0.0.0.0 --port 8765
 | `doctor` | 诊断 OS、OpenNI2、USB 节点读写权限、V4L2、ALSA 与设备遥测 | `uv run orbbec-pro doctor --json`（或 `--no-open`） |
 | `capture-all` | 一键采集 RGB-D、伪彩深度、点云 PLY、四宫格仪表盘与音频 DOA | `uv run orbbec-pro capture-all --out-dir output --precision 100um --warmup 8` |
 | `laser-ir-compare` | 对比主动 850nm 激光散斑与被动 NIR，输出对比图与量化指标 JSON | `uv run orbbec-pro laser-ir-compare --out-dir output` |
-| `pointcloud` | 捕获 RGB-D 并导出二进制/ASCII `.ply` 点云与等轴测预览图 | `uv run orbbec-pro pointcloud --out output/scene.ply --stride 1` |
-| `audio-doa` | 测量双麦 16 kHz GCC-PHAT 声源方位角与分贝表，可选导出 WAV | `uv run orbbec-pro audio-doa --duration 2.0 --gain-db 24.0 --save-wav output/mic.wav` |
+| `pointcloud` | 捕获 RGB-D 并导出二进制/ASCII `.ply` 点云与等轴测预览图 | `uv run orbbec-pro pointcloud --out output/scene.ply --preview output/scene_3d.png --precision 100um --stride 1`（可选 `--ascii`） |
+| `audio-doa` | 测量双麦 16 kHz GCC-PHAT 声源方位角与分贝表，可选导出 WAV | `uv run orbbec-pro audio-doa --duration 2.0 --gain-db 24.0 --save-wav output/mic.wav`（可选 `--json`） |
 | `face-liveness` | 运行 5 维结构光 3D 人脸活体防伪，输出标注图与判决详情 | `uv run orbbec-pro face-liveness --frames 3 --out output/face_liveness.png --json` |
 | `body-3d` | 运行 3D 人体骨骼追踪、人体工学关节角与空间手势检测 | `uv run orbbec-pro body-3d --frames 3 --out output/body_3d.png --json` |
-| `studio` | 启动 4-Tab FastAPI + Three.js WebGL 实时工作台 | `uv run orbbec-pro studio --host 0.0.0.0 --port 8765` |
-| `benchmark-limits` *(v0.2.0)* | Round 1 真机裸金属寄存器、S2D 查找表、USB 矩阵、MTF 与 $\sigma_z(Z)$ 报告 | `uv run orbbec-pro benchmark-limits --help` |
-| `grasp-6dof` *(v0.2.0)* | 桌面平面分割、OBB 计量、双侧指槽避障与 6-DoF 抓取规划 HUD | `uv run orbbec-pro grasp-6dof --help` |
-| `nav-bev` *(v0.2.0)* | 2.5D BEV 鸟瞰占据地图、120 线虚拟雷达、声源锁定与 VLA 场景图 | `uv run orbbec-pro nav-bev --help` |
-| `reconstruct-mesh` *(v0.2.0)* | 多帧 Welford 方差加权超融合、光度法线图与阶跃剔除 `.OBJ` 导出 | `uv run orbbec-pro reconstruct-mesh --help` |
-| `vibrometer` *(v0.2.0)* | 非接触式亚毫米光学微振仪与全黑隔空呼吸监测（FFT + GLS 精修） | `uv run orbbec-pro vibrometer --help` |
-| `spectral-material` *(v0.2.0)* | RGB + 850nm NIR 跨光谱材质鉴别与隐形透明玻璃/镜面防撞检测 | `uv run orbbec-pro spectral-material --help` |
-| **`deep-water-limits`** *(v0.3.0)* | Round 2 深水区 6 项极限拷机（Sonix XU、TDM 延迟、7-bit 增益悬崖、飞点、掠射角、满载音频） | `uv run orbbec-pro deep-water-limits --help` |
-| **`hdr-depth`** *(v0.3.0)* | 三档安全 HDR 深度超感知与微分几何边缘飞点净化对比 HUD | `uv run orbbec-pro hdr-depth --help` |
-| **`safety-fence`** *(v0.3.0)* | `ISO/TS 15066` 协作机器人三维安全光幕、速度矢量与 TTC 预测急停 | `uv run orbbec-pro safety-fence --help` |
-| **`metrology-qa`** *(v0.3.0)* | 倾角不变 2.5D 散度定理黎曼体积积分材积测量与工业平面度缺陷质检 | `uv run orbbec-pro metrology-qa --help` |
+| `studio` | 启动 4-Tab FastAPI + 本地离线 Three.js WebGL 实时工作台 | `uv run orbbec-pro studio --host 0.0.0.0 --port 8765` |
+| `benchmark-limits` *(v0.2.0)* | Round 1 真机裸金属寄存器、S2D 查找表、USB 矩阵、MTF 与 $\sigma_z(Z)$ 报告 | `uv run orbbec-pro benchmark-limits --cached --json`（重跑真机：`--run-live --frames 40`） |
+| `grasp-6dof` *(v0.2.0)* | 桌面平面分割、OBB 计量、双侧指槽避障与 6-DoF 抓取规划 HUD | `uv run orbbec-pro grasp-6dof --max-gripper-mm 95 --out output/grasp_6dof.png --json` |
+| `nav-bev` *(v0.2.0)* | 2.5D BEV 鸟瞰占据地图、120 线虚拟雷达、声源锁定与 VLA 场景图 | `uv run orbbec-pro nav-bev --with-audio --out output/nav_bev.png --vla-json output/vla_scene.json` |
+| `reconstruct-mesh` *(v0.2.0)* | 多帧 Welford 方差加权超融合、光度法线图与阶跃剔除 `.OBJ` 导出 | `uv run orbbec-pro reconstruct-mesh --frames 16 --stride 2 --out-obj output/fused_mesh.obj --out-normals output/normals.png` |
+| `vibrometer` *(v0.2.0)* | 非接触式亚毫米光学微振仪与全黑隔空呼吸监测（FFT + GLS 精修） | `uv run orbbec-pro vibrometer --frames 75 --out output/vibrometer.png --json` |
+| `spectral-material` *(v0.2.0)* | RGB + 850nm NIR 跨光谱材质鉴别与隐形透明玻璃/镜面防撞检测 | `uv run orbbec-pro spectral-material --out output/spectral_material.png --json` |
+| **`deep-water-limits`** *(v0.3.0)* | Round 2 深水区 6 项极限拷机（Sonix XU、TDM 延迟、7-bit 增益悬崖、飞点、掠射角、满载音频） | `uv run orbbec-pro deep-water-limits --cached --json`（重跑真机：`--run-live`） |
+| **`hdr-depth`** *(v0.3.0)* | 三档安全 HDR 深度超感知与微分几何边缘飞点净化对比 HUD | `uv run orbbec-pro hdr-depth --out output/hdr_depth.png --json` |
+| **`safety-fence`** *(v0.3.0)* | `ISO/TS 15066` 协作机器人三维安全光幕、速度矢量与 TTC 预测急停 | `uv run orbbec-pro safety-fence --frames 8 --estop-mm 650 --warn-mm 1300 --out output/safety_fence.png --json` |
+| **`metrology-qa`** *(v0.3.0)* | 倾角不变 2.5D 散度定理黎曼体积积分材积测量与工业平面度缺陷质检 | `uv run orbbec-pro metrology-qa --defect-mm 5.0 --out output/metrology_qa.png --json` |
 
 ---
 

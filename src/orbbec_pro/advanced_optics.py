@@ -32,6 +32,7 @@ from numpy.typing import NDArray
 from scipy import signal
 
 from orbbec_pro.pointcloud import (
+    align_ir_to_depth_grid,
     align_rgb_to_depth,
     colorize_depth,
     normalize_ir_u8,
@@ -39,6 +40,7 @@ from orbbec_pro.pointcloud import (
 from orbbec_pro.types import (
     CameraIntrinsics,
     DepthFrame,
+    IRFrame,
     RGBFrame,
     StereoExtrinsics,
     SyncedFrameBundle,
@@ -1305,15 +1307,12 @@ class CrossSpectralMaterialScanner:
 
     @staticmethod
     def _prepare_ir_norm(bundle: SyncedFrameBundle, target_hw: tuple[int, int]) -> tuple[NDArray[np.float32], NDArray[np.float32]] | None:
-        """Resize 1280x1024 (or arbitrary) uint16 IR to depth grid and normalize to [0..1]."""
+        """Align 1280x1024 (or arbitrary) uint16 IR to depth grid and normalize to [0..1]."""
         if bundle.ir is None:
             return None
 
-        h, w = target_hw
-        ir_f32 = bundle.ir.ir_u16.astype(np.float32, copy=False)
-        if ir_f32.shape != (h, w):
-            interp = cv2.INTER_AREA if (ir_f32.shape[1] > w or ir_f32.shape[0] > h) else cv2.INTER_LINEAR
-            ir_f32 = cv2.resize(ir_f32, (w, h), interpolation=interp)
+        ir_aligned = align_ir_to_depth_grid(bundle.ir.ir_u16, target_hw)
+        ir_f32 = ir_aligned.astype(np.float32, copy=False)
 
         # Physical ratio normalization preserving zero-reflectance floor and ignoring 1% glare spikes
         p99 = float(np.percentile(ir_f32, 99.0))
@@ -1468,9 +1467,17 @@ class CrossSpectralMaterialScanner:
         base_bgr = self._prepare_rgb_on_depth_grid(bundle, extrinsics=None)
         if base_bgr is None:
             if bundle.ir is not None:
-                ir_u8 = normalize_ir_u8(bundle.ir, clahe=True)
-                if ir_u8.shape != (h, w):
-                    ir_u8 = cv2.resize(ir_u8, (w, h), interpolation=cv2.INTER_AREA)
+                ir_aligned = align_ir_to_depth_grid(bundle.ir.ir_u16, (h, w))
+                ir_u8 = normalize_ir_u8(
+                    IRFrame(
+                        ir_u16=ir_aligned,
+                        laser_enabled=bundle.ir.laser_enabled,
+                        timestamp_ns=bundle.ir.timestamp_ns,
+                        device_timestamp_us=bundle.ir.device_timestamp_us,
+                        frame_index=bundle.ir.frame_index,
+                    ),
+                    clahe=True,
+                )
                 base_bgr = cv2.cvtColor(ir_u8, cv2.COLOR_GRAY2BGR)
             else:
                 base_bgr = colorize_depth(bundle.depth)

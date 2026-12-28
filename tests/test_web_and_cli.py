@@ -29,7 +29,7 @@ from orbbec_pro.types import (
     SoundDOA,
     SyncedFrameBundle,
 )
-from orbbec_pro.web_studio import create_studio_app
+from orbbec_pro.web_studio import _high_speed_depth_burst, create_studio_app
 
 
 def _make_synthetic_bundle(
@@ -340,14 +340,16 @@ def fake_perception_module(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_studio_index_and_telemetry() -> None:
     cam = FakeAstraProCamera()
     app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
-    assert app.version == "0.3.1"
+    assert app.version == "0.3.2"
     with TestClient(app) as client:
         assert cam.is_running is True
 
         r_home = client.get("/")
         assert r_home.status_code == 200
         assert "ORBBEC ASTRA PRO" in r_home.text
-        assert "three.module.js" in r_home.text
+        assert "/static/vendor/three.module.min.js" in r_home.text
+        assert "/static/vendor/OrbitControls.js" in r_home.text
+        assert "unpkg.com" not in r_home.text
         assert "FallbackCanvas2DRenderer" in r_home.text
         assert "/ws/stream" in r_home.text
         assert 'id="lang-mode"' in r_home.text
@@ -357,6 +359,9 @@ def test_studio_index_and_telemetry() -> None:
         assert 'id="btn-glossary"' in r_home.text
         assert 'id="glossary-modal"' in r_home.text
         assert 'id="glossary-search"' in r_home.text
+        assert '<span id="glossary-count" class="glossary-count">44 terms</span>' in r_home.text
+        assert "~130ms" in r_home.text
+        assert "~250ms" not in r_home.text
         assert 'id="sl-ir-gain" type="range" min="16" max="127" step="1" value="96"' in r_home.text
         assert 'id="val-ir-gain" class="val">96</span>' in r_home.text
         assert 'id="btn-run-safety"' in r_home.text
@@ -389,12 +394,25 @@ def test_studio_index_and_telemetry() -> None:
         assert "1280x1024" in r_home.text
         assert "ir_mode=" in r_home.text
 
+        # Offline vendored Three.js ES modules must be served locally with HTTP 200
+        r_three = client.get("/static/vendor/three.module.min.js")
+        assert r_three.status_code == 200
+        assert "javascript" in r_three.headers.get("content-type", "")
+        assert len(r_three.content) > 100_000
+
+        r_orbit = client.get("/static/vendor/OrbitControls.js")
+        assert r_orbit.status_code == 200
+        assert "javascript" in r_orbit.headers.get("content-type", "")
+        assert "./three.module.min.js" in r_orbit.text
+
         r_tel = client.get("/api/telemetry")
         assert r_tel.status_code == 200
         tel = r_tel.json()
         assert tel["serial_number"] == "FAKE-SN-0001"
         assert tel["usb_vid"] == 0x2BC5
         assert tel["laser_enabled"] is True
+        assert tel["extra"]["ir_enabled"] is True
+        assert tel["extra"]["precision"] == "100um"
 
     assert cam.is_running is False
 
@@ -920,3 +938,223 @@ def test_cli_ascii_doa_format() -> None:
     assert "+30.0 deg" in rendered
     assert "^" in rendered
     assert "dBFS" in rendered
+
+
+def test_high_speed_depth_burst_restore_across_endpoints_and_errors() -> None:
+    class RecordingBurstCamera(FakeAstraProCamera):
+        def __init__(self) -> None:
+            super().__init__()
+            self.observed_during_read: list[tuple[tuple[int, int], bool]] = []
+            self.fail_on_read: int | None = None
+            self.read_calls = 0
+
+        def read_synced(self, timeout_ms: int = 1500) -> SyncedFrameBundle:
+            self.read_calls += 1
+            self.observed_during_read.append((self.ir_resolution, self.ir_enabled))
+            if self.fail_on_read is not None and self.read_calls >= self.fail_on_read:
+                raise RuntimeError("Simulated mid-burst USB glitch")
+            return super().read_synced(timeout_ms=timeout_ms)
+
+    cam = RecordingBurstCamera()
+    assert cam.ir_resolution == (1280, 1024)
+    assert cam.ir_enabled is True
+
+    # Direct context manager test with simulated exception
+    with pytest.raises(RuntimeError, match="Simulated burst failure"):
+        with _high_speed_depth_burst(cam, keep_ir_vga=False):
+            assert cam.ir_resolution == (640, 480)
+            assert cam.ir_enabled is False
+            raise RuntimeError("Simulated burst failure")
+    assert cam.ir_resolution == (1280, 1024)
+    assert cam.ir_enabled is True
+
+    with pytest.raises(RuntimeError, match="Simulated HDR failure"):
+        with _high_speed_depth_burst(cam, keep_ir_vga=True):
+            assert cam.ir_resolution == (640, 480)
+            assert cam.ir_enabled is True
+            raise RuntimeError("Simulated HDR failure")
+    assert cam.ir_resolution == (1280, 1024)
+    assert cam.ir_enabled is True
+
+    # Endpoint tests across vibrometer, safety-fence, reconstruct-mesh, hdr-depth
+    app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
+    with TestClient(app) as client:
+        for endpoint, body, expected_ir_en in (
+            ("/api/optics/vibrometer", {"frames": 30}, False),
+            ("/api/embodied/safety-fence", {"estop_distance_mm": 650.0, "warning_distance_mm": 1300.0, "frames": 4}, False),
+            ("/api/optics/reconstruct-mesh", {"frames": 4, "mesh_stride": 2}, False),
+            ("/api/optics/hdr-depth", None, True),
+        ):
+            cam.observed_during_read.clear()
+            res = client.post(endpoint, json=body) if body is not None else client.post(endpoint)
+            assert res.status_code == 200, f"{endpoint} failed: {res.text}"
+            assert cam.observed_during_read, f"{endpoint} made no read_synced calls"
+            assert all(
+                r == ((640, 480), expected_ir_en) for r in cam.observed_during_read
+            ), f"{endpoint} did not run at VGA high-speed burst: {cam.observed_during_read[:5]}"
+            assert cam.ir_resolution == (1280, 1024), f"{endpoint} failed to restore SXGA resolution"
+            assert cam.ir_enabled is True, f"{endpoint} failed to restore ir_enabled=True"
+
+        # Verify reconstruct-mesh uses isolated per-app temporary directory (not /tmp/orbbec_latest_mesh.obj)
+        mesh_path_str = app.state.studio_state["latest_mesh_path"]
+        assert mesh_path_str is not None
+        assert "orbbec_studio_" in mesh_path_str
+        assert mesh_path_str != "/tmp/orbbec_latest_mesh.obj"
+
+        # Verify exception mid-burst inside an endpoint still restores SXGA + IR enabled
+        cam.read_calls = 0
+        cam.fail_on_read = 3
+        res_err = client.post("/api/optics/vibrometer", json={"frames": 30})
+        assert res_err.status_code == 500
+        assert cam.ir_resolution == (1280, 1024)
+        assert cam.ir_enabled is True
+
+
+def test_websocket_tolerates_transient_timeouts(monkeypatch: pytest.MonkeyPatch) -> None:
+    _install_pointcloud_stub_if_missing(monkeypatch)
+
+    class FlakyTimeoutCamera(FakeAstraProCamera):
+        def __init__(self) -> None:
+            super().__init__()
+            self.calls = 0
+
+        def read_synced(self, timeout_ms: int = 1500) -> SyncedFrameBundle:
+            self.calls += 1
+            if self.calls <= 2:
+                raise TimeoutError("Transient hot-switch timeout")
+            return super().read_synced(timeout_ms=timeout_ms)
+
+    cam = FlakyTimeoutCamera()
+    app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
+    with TestClient(app) as client:
+        with client.websocket_connect("/ws/stream?stride=3") as ws:
+            msg = ws.receive_json()
+            assert msg["type"] == "frame"
+            assert msg["point_count"] > 0
+            assert cam.calls >= 3
+
+
+def test_cli_subcommand_handlers_with_mock_camera(
+    tmp_path: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fake_audio_module: dict[str, Any],
+) -> None:
+    import orbbec_pro.hal as hal_mod
+
+    class MockCLIAstraProCamera(FakeAstraProCamera):
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            super().__init__()
+            self.extrinsics = None
+            if "precision" in kwargs:
+                self.precision = DepthPrecision(kwargs["precision"])
+            if "enable_ir" in kwargs:
+                self.ir_enabled = bool(kwargs["enable_ir"])
+
+        def read_synced(self, timeout_ms: int = 1500) -> SyncedFrameBundle:
+            self.frame_idx += 1
+            h, w = 120, 160
+            yy, xx = np.mgrid[0:h, 0:w]
+            depth_mm = np.full((h, w), 1050.0, dtype=np.float32)
+            # Tabletop parcel / object bump so grasp, metrology, safety, vibro & mesh all see structure
+            z_bump = max(620.0, 960.0 - (self.frame_idx % 8) * 20.0)
+            depth_mm[45:75, 60:100] = np.float32(z_bump)
+            scale = 10.0 if self.precision == DepthPrecision.UM_100 else 1.0
+            raw = np.clip(np.rint(depth_mm * scale), 0, 65535).astype(np.uint16)
+            d_intr = DEFAULT_DEPTH_INTRINSICS_640X480.scaled(w, h)
+            r_intr = DEFAULT_RGB_INTRINSICS_640X480.scaled(w, h)
+            ts_ns = 5_000_000_000 + self.frame_idx * 33_333_333
+            depth = DepthFrame(
+                raw=raw,
+                depth_mm=depth_mm,
+                precision=self.precision,
+                timestamp_ns=ts_ns,
+                device_timestamp_us=ts_ns // 1000,
+                frame_index=self.frame_idx,
+                intrinsics=d_intr,
+            )
+            rgb_bgr = np.zeros((h, w, 3), dtype=np.uint8)
+            rgb_bgr[..., 0] = (xx * 255 // max(1, w - 1)).astype(np.uint8)
+            rgb_bgr[..., 1] = (yy * 255 // max(1, h - 1)).astype(np.uint8)
+            rgb_bgr[..., 2] = 130
+            rgb = RGBFrame(
+                bgr=rgb_bgr,
+                timestamp_ns=ts_ns,
+                frame_index=self.frame_idx,
+                intrinsics=r_intr,
+            )
+            ir = None
+            if self.ir_enabled:
+                ir_u16 = np.full((h, w), 420, dtype=np.uint16)
+                ir = IRFrame(
+                    ir_u16=ir_u16,
+                    laser_enabled=True,
+                    timestamp_ns=ts_ns,
+                    device_timestamp_us=ts_ns // 1000,
+                    frame_index=self.frame_idx,
+                )
+            return SyncedFrameBundle(depth=depth, rgb=rgb, ir=ir, rgb_depth_skew_ms=1.2)
+
+    monkeypatch.setattr(hal_mod, "AstraProCamera", MockCLIAstraProCamera)
+
+    # 1. grasp-6dof
+    grasp_png = tmp_path / "grasp.png"
+    assert main(["grasp-6dof", "--max-gripper-mm", "120", "--out", str(grasp_png), "--json"]) == 0
+    grasp_out = json.loads(capsys.readouterr().out)
+    assert grasp_png.is_file()
+    assert "objects" in grasp_out
+
+    # 2. nav-bev
+    nav_png = tmp_path / "nav.png"
+    vla_json = tmp_path / "vla.json"
+    assert main(["nav-bev", "--with-audio", "--out", str(nav_png), "--vla-json", str(vla_json)]) == 0
+    nav_txt = capsys.readouterr().out
+    assert "Bird's-Eye Navigation" in nav_txt
+    assert nav_png.is_file()
+    assert vla_json.is_file()
+    assert "navigation_corridor" in json.loads(vla_json.read_text(encoding="utf-8"))
+
+    # 3. hdr-depth
+    hdr_png = tmp_path / "hdr.png"
+    assert main(["hdr-depth", "--out", str(hdr_png), "--json"]) == 0
+    hdr_out = json.loads(capsys.readouterr().out)
+    assert hdr_png.is_file()
+    assert hdr_out["brackets_fused"] == 3
+
+    # 4. safety-fence
+    sf_png = tmp_path / "safety.png"
+    assert main(["safety-fence", "--frames", "4", "--estop-mm", "650", "--warn-mm", "1300", "--out", str(sf_png), "--json"]) == 0
+    sf_out = json.loads(capsys.readouterr().out)
+    assert sf_png.is_file()
+    assert sf_out["zone_state"] in ("SAFE_GREEN", "WARNING_SLOWDOWN", "CRITICAL_ESTOP")
+
+    # 5. metrology-qa
+    met_png = tmp_path / "metrology.png"
+    assert main(["metrology-qa", "--defect-mm", "5.0", "--out", str(met_png), "--json"]) == 0
+    met_out = json.loads(capsys.readouterr().out)
+    assert met_png.is_file()
+    assert "total_integrated_volume_cm3" in met_out
+
+    # 6. spectral-material
+    mat_png = tmp_path / "material.png"
+    assert main(["spectral-material", "--out", str(mat_png), "--json"]) == 0
+    mat_out = json.loads(capsys.readouterr().out)
+    assert mat_png.is_file()
+    assert "class_ratios" in mat_out
+
+    # 7. vibrometer
+    vib_png = tmp_path / "vibro.png"
+    assert main(["vibrometer", "--frames", "12", "--out", str(vib_png), "--json"]) == 0
+    vib_out = json.loads(capsys.readouterr().out)
+    assert vib_png.is_file()
+    assert vib_out["frame_count"] == 12
+
+    # 8. reconstruct-mesh
+    mesh_obj = tmp_path / "mesh.obj"
+    normals_png = tmp_path / "normals.png"
+    assert main(["reconstruct-mesh", "--frames", "4", "--stride", "2", "--out-obj", str(mesh_obj), "--out-normals", str(normals_png)]) == 0
+    mesh_txt = capsys.readouterr().out
+    assert "Mesh Reconstructor" in mesh_txt
+    assert mesh_obj.is_file()
+    assert normals_png.is_file()
+    assert "\nv " in mesh_obj.read_text(encoding="utf-8")

@@ -363,6 +363,7 @@ def _cmd_capture_all(args: argparse.Namespace) -> int:
             bundle = cam.read_synced()
         assert bundle is not None
         telemetry = cam.get_telemetry()
+        extrinsics = getattr(cam, "extrinsics", None)
 
     doa = None
     audio_error = None
@@ -379,10 +380,10 @@ def _cmd_capture_all(args: argparse.Namespace) -> int:
 
     if bundle.rgb is not None:
         cv2.imwrite(str(out_dir / "rgb.png"), bundle.rgb.bgr)
-        aligned_rgb = align_rgb_to_depth(bundle.depth, bundle.rgb)
+        aligned_rgb = align_rgb_to_depth(bundle.depth, bundle.rgb, extrinsics=extrinsics)
         cv2.imwrite(str(out_dir / "rgbd_aligned.png"), aligned_rgb)
 
-    pc = depth_to_pointcloud(bundle.depth, rgb=bundle.rgb, stride=1)
+    pc = depth_to_pointcloud(bundle.depth, rgb=bundle.rgb, extrinsics=extrinsics, stride=1)
     ply_path = export_ply(pc, out_dir / "pointcloud.ply", binary=True)
     iso_img = render_pointcloud_isometric(pc, width=640, height=480)
     cv2.imwrite(str(out_dir / "pointcloud_3d.png"), iso_img)
@@ -479,8 +480,9 @@ def _cmd_pointcloud(args: argparse.Namespace) -> int:
         for _ in range(5):
             bundle = cam.read_synced()
         assert bundle is not None
+        extrinsics = getattr(cam, "extrinsics", None)
 
-    pc = depth_to_pointcloud(bundle.depth, rgb=bundle.rgb, stride=int(args.stride))
+    pc = depth_to_pointcloud(bundle.depth, rgb=bundle.rgb, extrinsics=extrinsics, stride=int(args.stride))
     saved = export_ply(pc, out_path, binary=not args.ascii)
     print(f"Exported {pc.points_xyz_mm.shape[0]} points ({precision.value}, stride={args.stride}) -> {saved}")
 
@@ -526,9 +528,10 @@ def _cmd_face_liveness(args: argparse.Namespace) -> int:
         verdict = None
         bundle = None
         with AstraProCamera(precision=DepthPrecision.UM_100, enable_depth=True, enable_rgb=True) as cam:
+            extrinsics = getattr(cam, "extrinsics", None)
             for _ in range(max(1, int(args.frames))):
                 bundle = cam.read_synced()
-                verdict = engine.evaluate(bundle)
+                verdict = engine.evaluate(bundle, extrinsics=extrinsics)
 
         assert bundle is not None and verdict is not None
         out_path = Path(args.out)
@@ -567,9 +570,10 @@ def _cmd_body_3d(args: argparse.Namespace) -> int:
         pose = None
         bundle = None
         with AstraProCamera(precision=DepthPrecision.MM_1, enable_depth=True, enable_rgb=True) as cam:
+            extrinsics = getattr(cam, "extrinsics", None)
             for _ in range(max(1, int(args.frames))):
                 bundle = cam.read_synced()
-                pose = tracker.process(bundle)
+                pose = tracker.process(bundle, extrinsics=extrinsics)
 
         assert bundle is not None and pose is not None
         out_path = Path(args.out)
@@ -609,7 +613,12 @@ def _cmd_studio(args: argparse.Namespace) -> int:
 
     app = create_studio_app()
     print(f"Starting Orbbec Astra Pro 3D Web Studio at http://{args.host}:{args.port}")
-    uvicorn.run(app, host=args.host, port=int(args.port))
+    uvicorn.run(
+        app,
+        host=args.host,
+        port=int(args.port),
+        ws_per_message_deflate=False,
+    )
     return 0
 
 
@@ -740,8 +749,9 @@ def _cmd_grasp_6dof(args: argparse.Namespace) -> int:
         for _ in range(5):
             bundle = cam.read_synced()
         assert bundle is not None
+        extrinsics = getattr(cam, "extrinsics", None)
 
-    result = planner.analyze(bundle)
+    result = planner.analyze(bundle, extrinsics=extrinsics)
     hud = planner.render_grasp_hud(bundle, result)
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -796,6 +806,7 @@ def _cmd_nav_bev(args: argparse.Namespace) -> int:
             bundle = cam.read_synced()
         assert bundle is not None
         telemetry = cam.get_telemetry()
+        extrinsics = getattr(cam, "extrinsics", None)
 
     doa = None
     audio_err = None
@@ -808,7 +819,7 @@ def _cmd_nav_bev(args: argparse.Namespace) -> int:
         except Exception as exc:
             audio_err = str(exc)
 
-    grasp_res = TabletopGraspPlanner3D().analyze(bundle)
+    grasp_res = TabletopGraspPlanner3D().analyze(bundle, extrinsics=extrinsics)
     nav_engine = MobileNavigationEngine3D()
     nav_res = nav_engine.analyze(bundle, doa=doa, grasp_objects=grasp_res.objects)
     bev_img = nav_engine.render_bev_hud(nav_res)
@@ -855,11 +866,12 @@ def _cmd_reconstruct_mesh(args: argparse.Namespace) -> int:
     reconstructor = MultiFrameMeshReconstructor3D()
 
     with AstraProCamera(precision=DepthPrecision.UM_100, enable_depth=True, enable_rgb=True) as cam:
+        extrinsics = getattr(cam, "extrinsics", None)
         for _ in range(3):
             cam.read_synced()
         for _ in range(n_frames):
             bundle = cam.read_synced()
-            reconstructor.push_frame(bundle.depth, rgb=bundle.rgb)
+            reconstructor.push_frame(bundle.depth, rgb=bundle.rgb, extrinsics=extrinsics)
 
     res = reconstructor.finalize(mesh_stride=stride)
     obj_path, n_verts, n_tris = reconstructor.export_obj(Path(args.out_obj), mesh_stride=stride)
@@ -934,9 +946,10 @@ def _cmd_spectral_material(args: argparse.Namespace) -> int:
                 bundle = dataclasses.replace(bundle, ir=cam.read_ir_frame())
             except Exception:
                 pass
+        extrinsics = getattr(cam, "extrinsics", None)
 
     scanner = CrossSpectralMaterialScanner()
-    res = scanner.analyze(bundle)
+    res = scanner.analyze(bundle, extrinsics=extrinsics)
     hud = scanner.render_material_hud(bundle, res)
 
     out_path = Path(args.out)
@@ -1060,7 +1073,10 @@ def _cmd_hdr_depth(args: argparse.Namespace) -> int:
         assert nominal_bundle is not None
         hdr_res, _synthesized = engine.capture_live_hdr_burst(cam)
 
-    hud = engine.render_hdr_hud(nominal_bundle.depth, hdr_res)
+    nominal_depth = getattr(hdr_res, "nominal_depth_frame", None)
+    if nominal_depth is None:
+        nominal_depth = nominal_bundle.depth
+    hud = engine.render_hdr_hud(nominal_depth, hdr_res)
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     cv2.imwrite(str(out_path), hud)
@@ -1155,10 +1171,11 @@ def _cmd_metrology_qa(args: argparse.Namespace) -> int:
         for _ in range(5):
             bundle = cam.read_synced()
         assert bundle is not None
+        extrinsics = getattr(cam, "extrinsics", None)
 
     inspector = VolumetricMetrologyInspector3D()
     res = inspector.inspect(bundle, defect_thresh_mm=float(args.defect_mm))
-    hud = inspector.render_metrology_hud(bundle, res)
+    hud = inspector.render_metrology_hud(bundle, res, extrinsics=extrinsics)
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)

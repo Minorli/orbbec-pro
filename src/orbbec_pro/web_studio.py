@@ -3,11 +3,16 @@
 from __future__ import annotations
 
 import asyncio
+import atexit
 import base64
 import dataclasses
+import json
+import mimetypes
+import os
+import tempfile
 import threading
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from typing import Any, Literal
 
@@ -15,11 +20,64 @@ import cv2
 import numpy as np
 from fastapi import Body, FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from orbbec_pro.types import DepthPrecision, IRFrame, SyncedFrameBundle
 
-LATEST_MESH_OBJ_PATH = Path("/tmp/orbbec_latest_mesh.obj")
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+@contextmanager
+def _high_speed_depth_burst(cam: Any, keep_ir_vga: bool = False):
+    """Temporarily exit 7.4 FPS SXGA IR lockstep for 30 FPS burst capture, then restore.
+
+    Must be entered while holding ``cam_lock``.
+    """
+    if hasattr(cam, "enable_ir"):
+        prev_ir_en = bool(getattr(cam, "enable_ir"))
+    elif hasattr(cam, "ir_enabled"):
+        prev_ir_en = bool(getattr(cam, "ir_enabled"))
+    else:
+        prev_ir_en = False
+
+    prev_res = getattr(cam, "ir_resolution", None)
+    if isinstance(prev_res, (tuple, list)) and len(prev_res) == 2:
+        prev_w, prev_h = int(prev_res[0]), int(prev_res[1])
+    else:
+        prev_w = int(getattr(cam, "ir_width", 640))
+        prev_h = int(getattr(cam, "ir_height", 480))
+    prev_fps = int(getattr(cam, "ir_fps", 30))
+    restore_fps = prev_fps if prev_fps > 0 else 30
+
+    changed_res = False
+    disabled_ir = False
+
+    try:
+        if prev_w > 640 and hasattr(cam, "set_ir_resolution"):
+            changed_res = True
+            cam.set_ir_resolution(640, 480, 30)
+        if not keep_ir_vga and prev_ir_en and hasattr(cam, "set_ir_enabled"):
+            disabled_ir = True
+            cam.set_ir_enabled(False)
+        if changed_res or disabled_ir:
+            for _ in range(2):
+                try:
+                    cam.read_synced()
+                except Exception:
+                    break
+        yield
+    finally:
+        if changed_res and hasattr(cam, "set_ir_resolution"):
+            try:
+                cam.set_ir_resolution(prev_w, prev_h, restore_fps)
+            except Exception:
+                pass
+        if disabled_ir and hasattr(cam, "set_ir_enabled"):
+            try:
+                cam.set_ir_enabled(prev_ir_en)
+            except Exception:
+                pass
 
 
 class ControlRequest(BaseModel):
@@ -100,9 +158,9 @@ def _to_jsonable(obj: Any) -> Any:
     return str(obj)
 
 
-def _encode_jpeg_b64(img_bgr: np.ndarray, quality: int = 80) -> str:
-    """Encode a BGR uint8 image as base64 JPEG string."""
-    ok, buf = cv2.imencode(".jpg", img_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), int(quality)])
+def _encode_jpeg_b64(img: np.ndarray, quality: int = 80) -> str:
+    """Encode a BGR or 2D grayscale uint8 image as a base64 JPEG string."""
+    ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), int(quality)])
     if not ok:
         raise RuntimeError("Failed to encode JPEG frame")
     return base64.b64encode(buf.tobytes()).decode("ascii")
@@ -267,6 +325,7 @@ def _build_stream_payload(
     stride: int = 3,
     ir_mode: str = "soft",
     prev_ir_state: dict[str, np.ndarray | None] | None = None,
+    extrinsics: Any = None,
 ) -> dict[str, Any]:
     """Build a WebSocket JSON frame payload with JPEG views and decimated 3D point cloud."""
     from orbbec_pro import pointcloud as _pc_mod
@@ -292,13 +351,13 @@ def _build_stream_payload(
                 prev_ir_state["accum"] = new_accum
         else:
             ir_u8 = _pc_mod.normalize_ir_u8(bundle.ir, clahe=(ir_mode == "speckle"))
-        ir_bgr = cv2.cvtColor(ir_u8, cv2.COLOR_GRAY2BGR)
-        ir_q = 92 if ir_bgr.shape[1] >= 1280 else 88
-        ir_jpg_b64 = _encode_jpeg_b64(ir_bgr, quality=ir_q)
+        ir_q = 92 if ir_u8.shape[1] >= 1280 else 88
+        ir_jpg_b64 = _encode_jpeg_b64(ir_u8, quality=ir_q)
 
     pc = _pc_mod.depth_to_pointcloud(
         bundle.depth,
         rgb=bundle.rgb,
+        extrinsics=extrinsics,
         stride=stride,
         min_depth_mm=250.0,
         max_depth_mm=6000.0,
@@ -1379,6 +1438,11 @@ def _studio_html() -> str:
       transition: background 0.15s, border-color 0.15s, color 0.15s;
     }
     button:hover { border-color: var(--accent); background: #18263b; }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      filter: grayscale(0.25);
+    }
     button.active {
       background: rgba(34, 211, 238, 0.18);
       border-color: var(--accent);
@@ -1435,10 +1499,15 @@ def _studio_html() -> str:
       text-align: center;
     }
     @media (max-width: 1100px) {
-      main { grid-template-columns: 1fr; overflow-y: auto; }
+      html, body { overflow: auto; height: auto; min-height: 100vh; }
+      .app { height: auto; min-height: 100vh; grid-template-rows: auto 42px auto; }
+      header { flex-wrap: wrap; height: auto; padding: 8px 12px; gap: 6px; }
+      .tab-panels, .tab-panel { overflow: visible; height: auto; }
+      main { grid-template-columns: 1fr; overflow-y: auto; height: auto; }
+      .workspace { grid-template-rows: auto auto; }
+      #pc-container { min-height: 360px; }
       .sub-grid { grid-template-columns: repeat(2, 1fr); }
       aside.sidebar { border-left: none; border-top: 1px solid var(--border); }
-      html, body { overflow: auto; }
     }
   </style>
 </head>
@@ -2181,7 +2250,7 @@ def _studio_html() -> str:
     <div class="glossary-header">
       <div class="glossary-title-wrap">
         <span class="glossary-title" data-i18n="glossary_title">📖 术语速查词典 // Hardware Glossary</span>
-        <span id="glossary-count" class="glossary-count">27 terms</span>
+        <span id="glossary-count" class="glossary-count">44 terms</span>
       </div>
       <button id="glossary-close" class="small" type="button" title="Close (Esc)">&#10005; Close</button>
     </div>
@@ -2434,7 +2503,7 @@ def _studio_html() -> str:
       cat: 'Actuator',
       head: '850nm Laser — VCSEL + DOE Speckle & MX400 APC',
       zhSub: '主动红外结构光激光投射器',
-      phys: '通过衍射光学元件 (DOE) 将 850nm 不可见激光投射为高密度散斑图样。MX400 固件带有自动功率控制 (APC) 看门狗 (~250ms)，关断后需抑制重燃以防误亮。',
+      phys: '通过衍射光学元件 (DOE) 将 850nm 不可见激光投射为高密度散斑图样。MX400 固件带有自动功率控制 (APC) 看门狗 (~130ms)，关断后需抑制重燃以防误亮。',
       guide: '日常 3D 测距必须保持 ON；仅在做被动红外对比或纯暗场调试时临时设为 OFF。',
     },
     ldp: {
@@ -2463,7 +2532,7 @@ def _studio_html() -> str:
       head: 'IR Resolution — Shared 1280×1024 CMOS Readout Clock',
       zhSub: '红外分辨率与 Depth 共享 CMOS 时钟锁频规律',
       phys: '实机硅基压测证实：Depth 与 IR 共享同一颗 1280×1024 红外 CMOS 读出时钟。640×480 VGA 模式下 Depth 与 IR 同步满速 29.72 FPS (p50=32.5 ms)；切至 1280×1024 SXGA 1.3MP 时，共享时钟会将 Depth 与 IR 同时锁定在 7.35 FPS。',
-      guide: '实时 3D 点云与机器人控制请保持默认 640×480 VGA (30 FPS Lockstep)；静态高解析红外检视时可随时切至 1280×1024 Ultra-HD (7.4 FPS)。',
+      guide: '默认启动为 1280×1024 SXGA 1.3MP Ultra-HD (7.4 FPS) 以便清晰检视散斑与夜视细节；运行测振/安全光幕/多帧网格/HDR 时后端会自动切入 30 FPS 高速连拍并在结束后无缝恢复。如需持续 30 FPS 实时点云，可手动切至 640×480 VGA。',
     },
     irmode: {
       cat: 'Actuator',
@@ -2540,7 +2609,7 @@ def _studio_html() -> str:
       head: 'Tab 3 · Advanced Optical Physics Lab (高阶光学实验室)',
       zhSub: '多帧 .OBJ 网格重建、亚毫米微动测振与 850nm 跨光谱材质扫描',
       phys: '深挖 Astra Pro 100µm 结构光与 850nm 近红外物理极限：Welford 方差加权超融合消除阶梯噪点，√N 空间平均实现 20–80µm 呼吸测振，RGB+NIR+散斑空洞识别隐形玻璃。',
-      guide: '建议先保持 100µm 精度与 640×480 IR (30 FPS) 以获得最快的 16 帧网格与 60 帧微动采样速度。',
+      guide: '建议保持 100µm 精度；即便当前处于 1280×1024 Ultra-HD 红外模式，运行多帧网格、微动测振或 HDR 融合时后端也会自动切入 30 FPS 高速连拍并在结束后自动恢复。',
     },
     tab_limits: {
       cat: 'Workbench',
@@ -2686,6 +2755,7 @@ def _studio_html() -> str:
   };
 
   const ZOOM_CHANNELS = ['rgb', 'depth', 'ir', 'doa'];
+  let activeTab = 'studio';
   let zoomMode = null;
   let lastFrameMeta = { fps: '--', pts: '--', ctr: '--', val: '--', skew: '--', prec: '--', irRes: '--' };
   let lastFrameImgs = { rgb: null, depth: null, ir: null };
@@ -2902,14 +2972,17 @@ def _studio_html() -> str:
         this.dist = Math.max(400, Math.min(6000, this.dist + e.deltaY * 1.5));
         this.render();
       }, { passive: false });
+      this.canvas.width = 640;
+      this.canvas.height = 480;
       this.resize();
       window.addEventListener('resize', () => this.resize());
       el('renderer-badge').textContent = 'Canvas2D Fallback';
     }
     resize() {
       const r = this.canvas.parentElement.getBoundingClientRect();
-      this.canvas.width = Math.max(100, Math.floor(r.width));
-      this.canvas.height = Math.max(100, Math.floor(r.height));
+      if (!r || r.width < 10 || r.height < 10) return;
+      this.canvas.width = Math.floor(r.width);
+      this.canvas.height = Math.floor(r.height);
       this.render();
     }
     setPointSize(s) { this.pointSize = s; this.render(); }
@@ -2948,22 +3021,20 @@ def _studio_html() -> str:
 
   async function initPointCloudRenderer(container) {
     try {
-      const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('Three.js CDN timeout')), 4500));
-      const [THREE, { OrbitControls }] = await Promise.race([
-        Promise.all([
-          import('https://unpkg.com/three@0.165.0/build/three.module.js'),
-          import('https://unpkg.com/three@0.165.0/examples/jsm/controls/OrbitControls.js'),
-        ]),
-        timeout,
+      const [THREE, { OrbitControls }] = await Promise.all([
+        import('/static/vendor/three.module.min.js'),
+        import('/static/vendor/OrbitControls.js'),
       ]);
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x070b11);
-      const camera = new THREE.PerspectiveCamera(55, container.clientWidth / Math.max(1, container.clientHeight), 10, 20000);
+      const initW = Math.max(100, container.clientWidth || 640);
+      const initH = Math.max(100, container.clientHeight || 480);
+      const camera = new THREE.PerspectiveCamera(55, initW / initH, 10, 20000);
       camera.position.set(-450, 350, -350);
 
       const renderer = new THREE.WebGLRenderer({ antialias: true });
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setSize(initW, initH);
       container.insertBefore(renderer.domElement, container.firstChild);
 
       const controls = new OrbitControls(camera, renderer.domElement);
@@ -2978,14 +3049,25 @@ def _studio_html() -> str:
       const axes = new THREE.AxesHelper(350);
       scene.add(axes);
 
+      const MAX_PTS = 307200;
+      const posBuf = new Float32Array(MAX_PTS * 3);
+      const colBuf = new Float32Array(MAX_PTS * 3);
+      const posAttr = new THREE.BufferAttribute(posBuf, 3).setUsage(THREE.DynamicDrawUsage);
+      const colAttr = new THREE.BufferAttribute(colBuf, 3).setUsage(THREE.DynamicDrawUsage);
+
       const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', posAttr);
+      geometry.setAttribute('color', colAttr);
+      geometry.setDrawRange(0, 0);
       const material = new THREE.PointsMaterial({ size: 8, vertexColors: true, sizeAttenuation: true });
       const pointsObj = new THREE.Points(geometry, material);
+      pointsObj.frustumCulled = false;
       scene.add(pointsObj);
 
       const onResize = () => {
-        const w = Math.max(100, container.clientWidth);
-        const h = Math.max(100, container.clientHeight);
+        if (container.clientWidth < 10 || container.clientHeight < 10) return;
+        const w = container.clientWidth;
+        const h = container.clientHeight;
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
         renderer.setSize(w, h);
@@ -2994,6 +3076,7 @@ def _studio_html() -> str:
 
       const animate = () => {
         requestAnimationFrame(animate);
+        if (activeTab !== 'studio' || document.hidden) return;
         controls.update();
         renderer.render(scene, camera);
       };
@@ -3001,6 +3084,7 @@ def _studio_html() -> str:
 
       el('renderer-badge').textContent = 'WebGL Three.js';
       return {
+        resize: onResize,
         setPointSize(s) { material.size = s * 3.5; },
         resetView() {
           camera.position.set(-450, 350, -350);
@@ -3008,24 +3092,20 @@ def _studio_html() -> str:
           controls.update();
         },
         updatePoints(xyz, rgb) {
-          // Flip Y so camera-down becomes world-up in Three.js
-          const n = xyz.length / 3;
-          const pos = new Float32Array(xyz.length);
-          const col = new Float32Array(rgb.length);
+          // Flip Y so camera-down becomes world-up in Three.js using pre-allocated GPU buffers
+          const n = Math.min(MAX_PTS, Math.floor(xyz.length / 3));
           for (let i = 0; i < n; i++) {
             const j = i * 3;
-            pos[j] = xyz[j];
-            pos[j + 1] = -xyz[j + 1];
-            pos[j + 2] = xyz[j + 2];
-            col[j] = rgb[j] / 255.0;
-            col[j + 1] = rgb[j + 1] / 255.0;
-            col[j + 2] = rgb[j + 2] / 255.0;
+            posBuf[j] = xyz[j];
+            posBuf[j + 1] = -xyz[j + 1];
+            posBuf[j + 2] = xyz[j + 2];
+            colBuf[j] = rgb[j] / 255.0;
+            colBuf[j + 1] = rgb[j + 1] / 255.0;
+            colBuf[j + 2] = rgb[j + 2] / 255.0;
           }
-          geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-          geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
-          geometry.attributes.position.needsUpdate = true;
-          geometry.attributes.color.needsUpdate = true;
-          geometry.computeBoundingSphere();
+          posAttr.needsUpdate = true;
+          colAttr.needsUpdate = true;
+          geometry.setDrawRange(0, n);
         },
       };
     } catch (err) {
@@ -3532,7 +3612,6 @@ def _studio_html() -> str:
   let fpsStart = performance.now();
   let activeWs = null;
   let reconnectTimer = null;
-  let activeTab = 'studio';
 
   function pauseWS() {
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
@@ -3552,7 +3631,7 @@ def _studio_html() -> str:
       try { activeWs.close(); } catch (_) {}
       activeWs = null;
     }
-    if (activeTab !== 'studio') return;
+    if (activeTab !== 'studio' || document.hidden) return;
     const stride = el('pc-density') ? el('pc-density').value : '2';
     const smooth = (el('pc-smooth') && el('pc-smooth').checked) ? '1' : '0';
     const irMode = el('sel-ir-mode') ? el('sel-ir-mode').value : 'soft';
@@ -3667,14 +3746,36 @@ def _studio_html() -> str:
 
   // ---------------- REST API Controls ----------------
   async function postControl(payload) {
-    const res = await fetch('/api/control', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (data.telemetry) renderTelemetry(data.telemetry);
-    return data;
+    try {
+      const res = await fetch('/api/control', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {
+        data = { detail: `HTTP ${res.status}` };
+      }
+      if (!res.ok) {
+        const msg = typeof data.detail === 'string'
+          ? data.detail
+          : JSON.stringify(data.detail || data);
+        const box = el('box-telemetry');
+        box.textContent = `Control Error (HTTP ${res.status}): ${msg}`;
+        box.className = 'status-box fail';
+        return data;
+      }
+      el('box-telemetry').className = 'status-box';
+      if (data.telemetry) renderTelemetry(data.telemetry);
+      return data;
+    } catch (e) {
+      const box = el('box-telemetry');
+      box.textContent = `Control Error: ${e.message || e}`;
+      box.className = 'status-box fail';
+      return null;
+    }
   }
 
   function setToggle(idOn, idOff, state) {
@@ -3684,8 +3785,15 @@ def _studio_html() -> str:
 
   function renderTelemetry(t) {
     el('box-telemetry').textContent = JSON.stringify(t, null, 2);
+    el('box-telemetry').className = 'status-box';
     setToggle('btn-laser-on', 'btn-laser-off', t.laser_enabled);
     setToggle('btn-ldp-on', 'btn-ldp-off', t.ldp_enabled);
+    const prec = (t.extra && t.extra.precision) || t.precision || null;
+    setToggle('btn-prec-100', 'btn-prec-1mm', prec === '100um' ? true : (prec === '1mm' ? false : null));
+    const irEn = (t.extra && typeof t.extra.ir_enabled === 'boolean')
+      ? t.extra.ir_enabled
+      : (typeof t.ir_enabled === 'boolean' ? t.ir_enabled : null);
+    setToggle('btn-ir-on', 'btn-ir-off', irEn);
     if (typeof t.ir_gain === 'number') {
       const clampedGain = Math.max(16, Math.min(127, t.ir_gain));
       el('sl-ir-gain').value = clampedGain;
@@ -3714,9 +3822,12 @@ def _studio_html() -> str:
   async function refreshTelemetry() {
     try {
       const res = await fetch('/api/telemetry');
-      renderTelemetry(await res.json());
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      renderTelemetry(data);
     } catch (e) {
-      el('box-telemetry').textContent = `Error: ${e}`;
+      el('box-telemetry').textContent = `Error: ${e.message || e}`;
+      el('box-telemetry').className = 'status-box fail';
     }
   }
   refreshTelemetry();
@@ -3741,6 +3852,9 @@ def _studio_html() -> str:
   });
 
   el('btn-ir-compare').onclick = async () => {
+    const btn = el('btn-ir-compare');
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
     const box = el('box-ir-compare');
     box.textContent = 'Capturing Active Speckle vs Passive NIR...';
     box.className = 'status-box';
@@ -3758,10 +3872,15 @@ def _studio_html() -> str:
     } catch (e) {
       box.textContent = `Error: ${e.message}`;
       box.className = 'status-box fail';
+    } finally {
+      if (btn) btn.disabled = false;
     }
   };
 
   el('btn-liveness').onclick = async () => {
+    const btn = el('btn-liveness');
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
     const box = el('box-perception');
     box.textContent = 'Running 3D Face Liveness scan...';
     box.className = 'status-box';
@@ -3778,10 +3897,15 @@ def _studio_html() -> str:
     } catch (e) {
       box.textContent = `Error: ${e.message}`;
       box.className = 'status-box fail';
+    } finally {
+      if (btn) btn.disabled = false;
     }
   };
 
   el('btn-body').onclick = async () => {
+    const btn = el('btn-body');
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
     const box = el('box-perception');
     box.textContent = 'Running 3D Body Skeleton scan...';
     box.className = 'status-box';
@@ -3803,6 +3927,8 @@ def _studio_html() -> str:
     } catch (e) {
       box.textContent = `Error: ${e.message}`;
       box.className = 'status-box fail';
+    } finally {
+      if (btn) btn.disabled = false;
     }
   };
 
@@ -3833,14 +3959,19 @@ def _studio_html() -> str:
 
   el('img-ir-compare').addEventListener('dblclick', () => openZoom('ir-compare'));
   el('img-perception').addEventListener('dblclick', () => openZoom('perception'));
-  el('img-grasp-hud').addEventListener('dblclick', () => openZoom('grasp'));
-  el('img-bev-hud').addEventListener('dblclick', () => openZoom('bev'));
-  el('img-safety-hud').addEventListener('dblclick', () => openZoom('safety'));
-  el('img-mesh-hud').addEventListener('dblclick', () => openZoom('mesh'));
-  el('img-vibro-hud').addEventListener('dblclick', () => openZoom('vibro'));
-  el('img-material-hud').addEventListener('dblclick', () => openZoom('material'));
-  el('img-hdr-hud').addEventListener('dblclick', () => openZoom('hdr'));
-  el('img-metrology-hud').addEventListener('dblclick', () => openZoom('metrology'));
+
+  // Delegated dblclick on .lab-hud-box containers across Tabs 2 & 3 (including letterbox margins)
+  const IMG_ID_TO_ZOOM = Object.fromEntries(
+    Object.entries(SNAPSHOT_IMG_IDS).map(([mode, imgId]) => [imgId, mode])
+  );
+  document.addEventListener('dblclick', (e) => {
+    const box = e.target && e.target.closest ? e.target.closest('.lab-hud-box') : null;
+    if (!box) return;
+    const img = box.querySelector ? box.querySelector('img') : null;
+    if (!img || !img.getAttribute('src')) return;
+    const mode = IMG_ID_TO_ZOOM[img.id];
+    if (mode) openZoom(mode);
+  });
 
   // ---------------- 4-Tab Workbench Navigation & Lab Controllers ----------------
   let embodiedLoopTimer = null;
@@ -3876,9 +4007,11 @@ def _studio_html() -> str:
       stopEmbodiedLoop();
     }
     if (tabId === 'studio') {
-      if (!activeWs) connectWS();
+      if (!activeWs && !document.hidden) connectWS();
       if (pcRenderer && typeof pcRenderer.resize === 'function') {
-        try { pcRenderer.resize(); } catch (_) {}
+        requestAnimationFrame(() => {
+          try { pcRenderer.resize(); } catch (_) {}
+        });
       }
     } else {
       pauseWS();
@@ -3888,12 +4021,29 @@ def _studio_html() -> str:
     }
   }
 
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      pauseWS();
+      stopEmbodiedLoop();
+    } else if (activeTab === 'studio') {
+      if (!activeWs) connectWS();
+      if (pcRenderer && typeof pcRenderer.resize === 'function') {
+        requestAnimationFrame(() => {
+          try { pcRenderer.resize(); } catch (_) {}
+        });
+      }
+    }
+  });
+
   document.querySelectorAll('#workbench-tabs .tab-btn[data-tab]').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
   });
 
   // --- Tab 2: Embodied Robotics Lab ---
   async function runGraspPlan() {
+    const btn = el('btn-run-grasp');
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
     const maxGripper = parseFloat(el('in-max-gripper').value || '95');
     el('grasp-latency-pill').textContent = 'RUNNING...';
     try {
@@ -3943,10 +4093,15 @@ def _studio_html() -> str:
       }
     } catch (e) {
       el('grasp-latency-pill').textContent = `ERR: ${e.message}`;
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
   async function runNavBev() {
+    const btn = el('btn-run-nav');
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
     const withAudio = Boolean(el('chk-nav-audio').checked);
     const robotWidth = parseFloat(el('in-robot-width').value || '420');
     const maxGripper = parseFloat(el('in-max-gripper').value || '95');
@@ -3998,6 +4153,8 @@ def _studio_html() -> str:
       badge.textContent = 'ERROR';
       badge.className = 'badge-status danger';
       el('box-vla-json').textContent = `Error: ${e.message}`;
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
 
@@ -4051,6 +4208,9 @@ def _studio_html() -> str:
 
   // --- Tab 2 (Engine 3): ISO 15066 3D Safety Light-Curtain & TTC Guard ---
   async function runSafetyFence() {
+    const btn = el('btn-run-safety');
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
     const estopMm = parseFloat(el('in-safety-estop').value || '650');
     const warnMm = parseFloat(el('in-safety-warn').value || '1300');
     const frames = parseInt(el('in-safety-frames').value || '8', 10);
@@ -4110,12 +4270,17 @@ def _studio_html() -> str:
       badge.className = 'badge-status danger';
       box.textContent = `Error: ${e.message}`;
       box.className = 'status-box fail';
+    } finally {
+      if (btn) btn.disabled = false;
     }
   }
   el('btn-run-safety').addEventListener('click', () => runSafetyFence());
 
   // --- Tab 3: Advanced Optical Physics Lab ---
   el('btn-run-mesh').addEventListener('click', async () => {
+    const btn = el('btn-run-mesh');
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
     const frames = parseInt(el('sel-mesh-frames').value || '16', 10);
     const stride = parseInt(el('sel-mesh-stride').value || '2', 10);
     const box = el('box-mesh-status');
@@ -4147,10 +4312,15 @@ def _studio_html() -> str:
     } catch (e) {
       box.textContent = `Error: ${e.message}`;
       box.className = 'status-box fail';
+    } finally {
+      if (btn) btn.disabled = false;
     }
   });
 
   el('btn-run-vibro').addEventListener('click', async () => {
+    const btn = el('btn-run-vibro');
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
     const frames = parseInt(el('sel-vibro-frames').value || '60', 10);
     const box = el('box-vibro-status');
     const badge = el('vibro-regime-badge');
@@ -4190,10 +4360,15 @@ def _studio_html() -> str:
       badge.className = 'badge-status danger';
       box.textContent = `Error: ${e.message}`;
       box.className = 'status-box fail';
+    } finally {
+      if (btn) btn.disabled = false;
     }
   });
 
   el('btn-run-material').addEventListener('click', async () => {
+    const btn = el('btn-run-material');
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
     const box = el('box-mat-status');
     const badge = el('mat-hazard-badge');
     box.textContent = 'Running 850nm + RGB + Depth cross-spectral scan...';
@@ -4245,11 +4420,16 @@ def _studio_html() -> str:
       badge.className = 'badge-status danger';
       box.textContent = `Error: ${e.message}`;
       box.className = 'status-box fail';
+    } finally {
+      if (btn) btn.disabled = false;
     }
   });
 
   // --- Tab 3 (Engine D): 3-Bracket HDR Depth & Flying-Pixel Purifier ---
   el('btn-run-hdr').addEventListener('click', async () => {
+    const btn = el('btn-run-hdr');
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
     const box = el('box-hdr-status');
     const badge = el('hdr-gain-badge');
     box.textContent = 'Stepping 3-bracket HDR burst (48/350, 96/1049, 96/3800) & purifying flying pixels...';
@@ -4287,11 +4467,16 @@ def _studio_html() -> str:
       badge.className = 'badge-status danger';
       box.textContent = `Error: ${e.message}`;
       box.className = 'status-box fail';
+    } finally {
+      if (btn) btn.disabled = false;
     }
   });
 
   // --- Tab 3 (Engine E): 3D Riemann Volume Cubing & Surface Flatness Defect QA ---
   el('btn-run-metrology').addEventListener('click', async () => {
+    const btn = el('btn-run-metrology');
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
     const defectMm = parseFloat(el('in-met-defect').value || '5.0');
     const box = el('box-met-status');
     const badge = el('met-grade-badge');
@@ -4363,6 +4548,8 @@ def _studio_html() -> str:
       badge.className = 'badge-status danger';
       box.textContent = `Error: ${e.message}`;
       box.className = 'status-box fail';
+    } finally {
+      if (btn) btn.disabled = false;
     }
   });
 
@@ -4730,6 +4917,8 @@ def create_studio_app(
 ) -> FastAPI:
     """Create the FastAPI application for the Orbbec Astra Pro 3D Web Studio."""
     cam_lock = threading.Lock()
+    ml_lock = threading.Lock()
+    work_dir_lock = threading.Lock()
     state: dict[str, Any] = {
         "camera": camera,
         "owns_camera": camera is None,
@@ -4738,7 +4927,48 @@ def create_studio_app(
         "ir_enabled": True,
         "face_engine": None,
         "body_tracker": None,
+        "work_tmpdir": None,
+        "latest_mesh_path": None,
     }
+
+    def _cleanup_work_dir() -> None:
+        with work_dir_lock:
+            tmp = state.get("work_tmpdir")
+            state["work_tmpdir"] = None
+            state["latest_mesh_path"] = None
+        if tmp is not None:
+            try:
+                tmp.cleanup()
+            except Exception:
+                pass
+
+    def _ensure_work_dir() -> Path:
+        with work_dir_lock:
+            tmp = state.get("work_tmpdir")
+            if tmp is None:
+                tmp = tempfile.TemporaryDirectory(prefix="orbbec_studio_")
+                state["work_tmpdir"] = tmp
+                atexit.register(_cleanup_work_dir)
+            return Path(tmp.name)
+
+    def _enrich_telemetry(tel: Any, cam: Any) -> dict[str, Any]:
+        data = _to_jsonable(tel)
+        if isinstance(data, dict):
+            extra = dict(data.get("extra") or {})
+            if "ir_enabled" not in extra:
+                if hasattr(cam, "enable_ir"):
+                    extra["ir_enabled"] = bool(getattr(cam, "enable_ir"))
+                elif hasattr(cam, "ir_enabled"):
+                    extra["ir_enabled"] = bool(getattr(cam, "ir_enabled"))
+                else:
+                    extra["ir_enabled"] = bool(state.get("ir_enabled", True))
+            if "precision" not in extra:
+                prec = getattr(cam, "precision", None)
+                extra["precision"] = (
+                    prec.value if hasattr(prec, "value") else str(state.get("precision", "100um"))
+                )
+            data["extra"] = extra
+        return data
 
     def _get_camera() -> Any:
         cam = state["camera"]
@@ -4748,6 +4978,8 @@ def create_studio_app(
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        cv2.setNumThreads(2)
+        _ensure_work_dir()
         if state["camera"] is None:
             from orbbec_pro.hal import AstraProCamera
 
@@ -4767,25 +4999,31 @@ def create_studio_app(
         try:
             yield
         finally:
-            for key in ("face_engine", "body_tracker"):
-                obj = state.get(key)
-                if obj is not None and hasattr(obj, "close"):
-                    try:
-                        obj.close()
-                    except Exception:
-                        pass
-                state[key] = None
+            with ml_lock:
+                for key in ("face_engine", "body_tracker"):
+                    obj = state.get(key)
+                    if obj is not None and hasattr(obj, "close"):
+                        try:
+                            obj.close()
+                        except Exception:
+                            pass
+                    state[key] = None
             cam = state["camera"]
             if cam is not None and (state["owns_camera"] or manage_camera_lifecycle):
                 if getattr(cam, "is_running", False):
                     await asyncio.to_thread(cam.stop)
+            _cleanup_work_dir()
 
     app = FastAPI(
         title="Orbbec Astra Pro 3D Web Studio",
-        version="0.3.1",
+        version="0.3.2",
         lifespan=lifespan,
     )
     app.state.studio_state = state
+
+    mimetypes.add_type("application/javascript", ".js")
+    if STATIC_DIR.is_dir():
+        app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
     @app.get("/", response_class=HTMLResponse)
     async def index() -> HTMLResponse:
@@ -4798,7 +5036,7 @@ def create_studio_app(
         def _read() -> dict[str, Any]:
             with cam_lock:
                 tel = cam.get_telemetry()
-            return _to_jsonable(tel)
+                return _enrich_telemetry(tel, cam)
 
         try:
             data = await asyncio.to_thread(_read)
@@ -4858,7 +5096,7 @@ def create_studio_app(
                     errors.append(f"mic_gain_db: {exc}")
 
             with cam_lock:
-                tel = _to_jsonable(cam.get_telemetry())
+                tel = _enrich_telemetry(cam.get_telemetry(), cam)
 
             return {
                 "ok": len(errors) == 0,
@@ -4915,10 +5153,12 @@ def create_studio_app(
 
             with cam_lock:
                 bundle = cam.read_synced()
+                extrinsics = getattr(cam, "extrinsics", None)
+            with ml_lock:
                 if state["face_engine"] is None:
                     state["face_engine"] = FaceLivenessEngine3D()
                 engine = state["face_engine"]
-                verdict = engine.evaluate(bundle)
+                verdict = engine.evaluate(bundle, extrinsics=extrinsics)
             annotated = engine.annotate(bundle, verdict)
             return {
                 "verdict": _to_jsonable(verdict),
@@ -4940,10 +5180,12 @@ def create_studio_app(
 
             with cam_lock:
                 bundle = cam.read_synced()
+                extrinsics = getattr(cam, "extrinsics", None)
+            with ml_lock:
                 if state["body_tracker"] is None:
                     state["body_tracker"] = BodyGestureTracker3D()
                 tracker = state["body_tracker"]
-                pose = tracker.process(bundle)
+                pose = tracker.process(bundle, extrinsics=extrinsics)
             annotated = tracker.annotate(bundle, pose)
             return {
                 "pose": _to_jsonable(pose),
@@ -4982,8 +5224,9 @@ def create_studio_app(
 
             with cam_lock:
                 bundle = cam.read_synced()
+                extrinsics = getattr(cam, "extrinsics", None)
             planner = TabletopGraspPlanner3D(max_gripper_mm=req.max_gripper_mm)
-            result = planner.analyze(bundle)
+            result = planner.analyze(bundle, extrinsics=extrinsics)
             hud = planner.render_grasp_hud(bundle, result)
             return {
                 "annotated_jpg_b64": _encode_jpeg_b64(hud, quality=85),
@@ -5016,6 +5259,7 @@ def create_studio_app(
             with cam_lock:
                 bundle = cam.read_synced()
                 telemetry = cam.get_telemetry()
+                extrinsics = getattr(cam, "extrinsics", None)
 
             doa = None
             audio_error = None
@@ -5028,7 +5272,9 @@ def create_studio_app(
                 except Exception as exc:
                     audio_error = str(exc)
 
-            grasp_res = TabletopGraspPlanner3D(max_gripper_mm=req.max_gripper_mm).analyze(bundle)
+            grasp_res = TabletopGraspPlanner3D(max_gripper_mm=req.max_gripper_mm).analyze(
+                bundle, extrinsics=extrinsics
+            )
             nav_engine = MobileNavigationEngine3D(robot_width_mm=req.robot_width_mm)
             nav_res = nav_engine.analyze(bundle, doa=doa, grasp_objects=grasp_res.objects)
             bev_img = nav_engine.render_bev_hud(nav_res)
@@ -5078,10 +5324,11 @@ def create_studio_app(
             depth_list = []
             last_bundle: SyncedFrameBundle | None = None
             with cam_lock:
-                for _ in range(int(req.frames)):
-                    b = cam.read_synced()
-                    depth_list.append(b.depth)
-                    last_bundle = b
+                with _high_speed_depth_burst(cam, keep_ir_vga=False):
+                    for _ in range(int(req.frames)):
+                        b = cam.read_synced()
+                        depth_list.append(b.depth)
+                        last_bundle = b
             assert last_bundle is not None
 
             fence = VolumetricSafetyFence3D(
@@ -5142,17 +5389,31 @@ def create_studio_app(
             reconstructor = MultiFrameMeshReconstructor3D()
             bundles: list[SyncedFrameBundle] = []
             with cam_lock:
-                for _ in range(int(req.frames)):
-                    bundles.append(cam.read_synced())
+                extrinsics = getattr(cam, "extrinsics", None)
+                with _high_speed_depth_burst(cam, keep_ir_vga=False):
+                    for _ in range(int(req.frames)):
+                        bundles.append(cam.read_synced())
             for b in bundles:
-                reconstructor.push_frame(b.depth, rgb=b.rgb)
+                reconstructor.push_frame(b.depth, rgb=b.rgb, extrinsics=extrinsics)
 
             res = reconstructor.finalize(mesh_stride=int(req.mesh_stride))
-            out_path, n_verts, n_tris = reconstructor.export_obj(
-                LATEST_MESH_OBJ_PATH,
-                mesh_stride=int(req.mesh_stride),
+            work_dir = _ensure_work_dir()
+            final_mesh_path = work_dir / "latest_mesh.obj"
+            fd, tmp_mesh_str = tempfile.mkstemp(
+                prefix="mesh_", suffix=".obj.tmp", dir=str(work_dir)
             )
-            state["latest_mesh_path"] = str(out_path)
+            os.close(fd)
+            tmp_mesh_path = Path(tmp_mesh_str)
+            try:
+                out_path, n_verts, n_tris = reconstructor.export_obj(
+                    tmp_mesh_path,
+                    mesh_stride=int(req.mesh_stride),
+                )
+                os.replace(out_path, final_mesh_path)
+            except Exception:
+                tmp_mesh_path.unlink(missing_ok=True)
+                raise
+            state["latest_mesh_path"] = str(final_mesh_path)
             preview = _render_mesh_normals_and_sigma_bgr(
                 normal_map_bgr=res.normal_map_bgr,
                 sigma_map_mm=res.sigma_map_mm,
@@ -5180,8 +5441,9 @@ def create_studio_app(
 
     @app.get("/api/optics/latest-mesh.obj")
     async def api_optics_latest_mesh() -> FileResponse:
-        mesh_path = Path(state.get("latest_mesh_path") or LATEST_MESH_OBJ_PATH)
-        if not mesh_path.is_file():
+        mesh_path_str = state.get("latest_mesh_path")
+        mesh_path = Path(mesh_path_str) if mesh_path_str else None
+        if mesh_path is None or not mesh_path.is_file():
             raise HTTPException(
                 status_code=404,
                 detail="No reconstructed mesh available yet. Run POST /api/optics/reconstruct-mesh first.",
@@ -5203,8 +5465,9 @@ def create_studio_app(
 
             depth_frames = []
             with cam_lock:
-                for _ in range(int(req.frames)):
-                    depth_frames.append(cam.read_synced().depth)
+                with _high_speed_depth_burst(cam, keep_ir_vga=False):
+                    for _ in range(int(req.frames)):
+                        depth_frames.append(cam.read_synced().depth)
 
             vib = OpticalMicroMotionVibrometer()
             res = vib.analyze_sequence(depth_frames)
@@ -5239,6 +5502,7 @@ def create_studio_app(
 
             with cam_lock:
                 bundle = cam.read_synced()
+                extrinsics = getattr(cam, "extrinsics", None)
                 if bundle.ir is None and hasattr(cam, "read_ir_frame"):
                     try:
                         ir_frame = cam.read_ir_frame()
@@ -5247,7 +5511,7 @@ def create_studio_app(
                         pass
 
             scanner = CrossSpectralMaterialScanner()
-            res = scanner.analyze(bundle)
+            res = scanner.analyze(bundle, extrinsics=extrinsics)
             hud = scanner.render_material_hud(bundle, res)
             return {
                 "hud_jpg_b64": _encode_jpeg_b64(hud, quality=86),
@@ -5273,9 +5537,13 @@ def create_studio_app(
 
             engine = HDRDepthFusionEngine()
             with cam_lock:
-                nominal_bundle = cam.read_synced()
-                hdr_result, _synthesized = engine.capture_live_hdr_burst(cam)
-            hud = engine.render_hdr_hud(nominal_bundle.depth, hdr_result)
+                with _high_speed_depth_burst(cam, keep_ir_vga=True):
+                    nominal_bundle = cam.read_synced()
+                    hdr_result, _synthesized = engine.capture_live_hdr_burst(cam)
+            nominal_depth = getattr(hdr_result, "nominal_depth_frame", None)
+            if nominal_depth is None:
+                nominal_depth = nominal_bundle.depth
+            hud = engine.render_hdr_hud(nominal_depth, hdr_result)
             return {
                 "hud_jpg_b64": _encode_jpeg_b64(hud, quality=86),
                 "brackets_fused": int(hdr_result.brackets_fused),
@@ -5305,9 +5573,10 @@ def create_studio_app(
 
             with cam_lock:
                 bundle = cam.read_synced()
+                extrinsics = getattr(cam, "extrinsics", None)
             inspector = VolumetricMetrologyInspector3D()
             res = inspector.inspect(bundle, defect_thresh_mm=float(req.defect_thresh_mm))
-            hud = inspector.render_metrology_hud(bundle, res)
+            hud = inspector.render_metrology_hud(bundle, res, extrinsics=extrinsics)
             return {
                 "hud_jpg_b64": _encode_jpeg_b64(hud, quality=86),
                 "items": _to_jsonable(res.items),
@@ -5356,9 +5625,14 @@ def create_studio_app(
         prev_depth: dict[str, np.ndarray | None] = {"mm": None}
         prev_ir: dict[str, np.ndarray | None] = {"accum": None}
 
-        def _grab_payload() -> dict[str, Any]:
-            with cam_lock:
+        def _grab_payload_json() -> str | None:
+            if not cam_lock.acquire(timeout=0.25):
+                return None
+            try:
                 bundle = cam.read_synced()
+                extrinsics = getattr(cam, "extrinsics", None)
+            finally:
+                cam_lock.release()
             if smooth == 1:
                 cur = bundle.depth.depth_mm
                 prev = prev_depth["mm"]
@@ -5372,18 +5646,32 @@ def create_studio_app(
                     bundle,
                     depth=dataclasses.replace(bundle.depth, depth_mm=filtered),
                 )
-            return _build_stream_payload(
+            payload = _build_stream_payload(
                 bundle,
                 stride=stride,
                 ir_mode=ir_mode,
                 prev_ir_state=prev_ir,
+                extrinsics=extrinsics,
             )
+            return json.dumps(payload, separators=(",", ":"))
 
+        consecutive_timeouts = 0
         try:
             while True:
                 t0 = time.monotonic()
-                payload = await asyncio.to_thread(_grab_payload)
-                await websocket.send_json(payload)
+                try:
+                    raw_json = await asyncio.to_thread(_grab_payload_json)
+                except TimeoutError:
+                    consecutive_timeouts += 1
+                    if consecutive_timeouts > 4:
+                        raise
+                    await asyncio.sleep(0.1)
+                    continue
+                if raw_json is None:
+                    await asyncio.sleep(0.15)
+                    continue
+                consecutive_timeouts = 0
+                await websocket.send_text(raw_json)
                 elapsed = time.monotonic() - t0
                 # Target ~10-15 Hz without busy-looping
                 await asyncio.sleep(max(0.01, 0.08 - elapsed))

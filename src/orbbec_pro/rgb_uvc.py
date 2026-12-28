@@ -144,12 +144,17 @@ class OrbbecUVCCamera:
 
         self._cap: cv2.VideoCapture | None = None
         self._lock = threading.Lock()
+        self._cond = threading.Condition(self._lock)
         self._frame_event = threading.Event()
+        self._wake_event = threading.Event()
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
 
         self._latest: RGBFrame | None = None
         self._frame_index = 0
+        self._first_frame_pending = True
+        self._last_consumer_ns = 0
+        self._idle_threshold_ns = 1_500_000_000
         self._running = False
 
     @property
@@ -206,7 +211,10 @@ class OrbbecUVCCamera:
         self._cap = cap
         self._latest = None
         self._frame_index = 0
+        self._first_frame_pending = True
+        self._last_consumer_ns = 0
         self._frame_event.clear()
+        self._wake_event.clear()
         self._stop_event.clear()
         self._running = True
 
@@ -223,9 +231,9 @@ class OrbbecUVCCamera:
             cap = self._cap
             if cap is None:
                 break
-            ok, frame = cap.read()
+            grabbed = cap.grab()
             ts_ns = time.monotonic_ns()
-            if not ok or frame is None or frame.size == 0:
+            if not grabbed:
                 consecutive_failures += 1
                 if consecutive_failures > 50:
                     time.sleep(0.02)
@@ -234,9 +242,21 @@ class OrbbecUVCCamera:
                 continue
 
             consecutive_failures = 0
+            should_decode = (
+                self._first_frame_pending
+                or self._wake_event.is_set()
+                or (ts_ns - self._last_consumer_ns) <= self._idle_threshold_ns
+            )
+            if not should_decode:
+                continue
+
+            ok, frame = cap.retrieve()
+            if not ok or frame is None or frame.size == 0:
+                continue
+
             h, w = frame.shape[:2]
-            intr = DEFAULT_RGB_INTRINSICS_640X480.scaled(w, h)
-            with self._lock:
+            intr = DEFAULT_RGB_INTRINSICS_640X480.scaled_square_pixels(w, h)
+            with self._cond:
                 self._frame_index += 1
                 self._latest = RGBFrame(
                     bgr=np.ascontiguousarray(frame, dtype=np.uint8),
@@ -244,13 +264,38 @@ class OrbbecUVCCamera:
                     frame_index=self._frame_index,
                     intrinsics=intr,
                 )
+                self._first_frame_pending = False
+                self._wake_event.clear()
+                self._cond.notify_all()
             self._frame_event.set()
 
     def get_latest(self, timeout_ms: int = 1500, copy: bool = True) -> RGBFrame | None:
-        """Return the latest captured RGBFrame, waiting up to timeout_ms for the first frame."""
-        if not self._frame_event.is_set() and timeout_ms > 0:
+        """Return the latest captured RGBFrame, waking lazy MJPG decode if camera was idle."""
+        now = time.monotonic_ns()
+        with self._cond:
+            prev_consumer_ns = self._last_consumer_ns
+            self._last_consumer_ns = now
+            was_idle = (
+                self._running
+                and not self._first_frame_pending
+                and (prev_consumer_ns == 0 or (now - prev_consumer_ns) > self._idle_threshold_ns)
+            )
+            prev_idx = self._frame_index
+
+        if was_idle and timeout_ms > 0:
+            self._wake_event.set()
+            wait_s = min(timeout_ms, 120) / 1000.0
+            deadline = time.monotonic() + wait_s
+            with self._cond:
+                while self._frame_index == prev_idx and self._running:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0.0:
+                        break
+                    self._cond.wait(timeout=remaining)
+        elif not self._frame_event.is_set() and timeout_ms > 0:
             self._frame_event.wait(timeout=timeout_ms / 1000.0)
-        with self._lock:
+
+        with self._cond:
             frame = self._latest
             if frame is None:
                 return None
@@ -323,17 +368,23 @@ class OrbbecUVCCamera:
     def stop(self) -> None:
         """Stop the background capture thread and release the V4L2/AVFoundation device."""
         self._stop_event.set()
+        self._wake_event.clear()
+        with self._cond:
+            self._running = False
+            self._cond.notify_all()
+
         thread = self._thread
         self._thread = None
+        thread_stopped = True
         if thread is not None and thread.is_alive():
             thread.join(timeout=2.0)
+            thread_stopped = not thread.is_alive()
 
         cap = self._cap
         self._cap = None
-        if cap is not None:
+        if cap is not None and thread_stopped:
             cap.release()
 
-        self._running = False
         self._frame_event.clear()
 
     def __enter__(self) -> OrbbecUVCCamera:

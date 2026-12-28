@@ -1,6 +1,6 @@
-# orbbec-pro v0.3.0 具身智能、工业安全质检与跨界高阶光学应用工程指南
+# orbbec-pro v0.3.2 具身智能、工业安全质检与跨界高阶光学应用工程指南
 
-> 在摸清 Orbbec Astra Pro 的两轮裸金属硅片物理极限（见 [`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)）之后，`orbbec-pro v0.3.0` 将这台百元级经典结构光相机直接打造成了**八大生产级空间感知与工业引擎**，全部采用向量化纯几何/信号处理实现（无重型深度学习依赖、CPU 实时运行），并统一接入 **4-Tab 工业级 Web Workbench** 与 **18 个 `orbbec-pro` CLI 子命令**。
+> 在摸清 Orbbec Astra Pro 的两轮裸金属硅片物理极限（见 [`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)）之后，`orbbec-pro v0.3.2` 将这台百元级经典结构光相机直接打造成了**八大生产级空间感知与工业引擎**，全部采用向量化纯几何/信号处理实现（无重型深度学习依赖、CPU 实时运行），并统一接入 **100% 本地离线 GPU WebGL 4-Tab 工业级工作台** 与 **18 个 `orbbec-pro` CLI 子命令**。
 
 ---
 
@@ -42,9 +42,8 @@
 ### CLI 与 Python SDK 调用
 
 ```bash
-# 查看参数并运行桌面 6-DoF 抓取规划
-uv run orbbec-pro grasp-6dof --help
-uv run orbbec-pro grasp-6dof
+# 运行桌面 6-DoF 抓取规划（输出 HUD 与 JSON）
+uv run orbbec-pro grasp-6dof --max-gripper-mm 95 --out output/grasp_6dof.png --json
 ```
 
 ```python
@@ -93,8 +92,8 @@ with AstraProCamera(precision=DepthPrecision.UM_100, enable_depth=True, enable_r
 ### CLI、Python SDK 与 VLA / LLM 场景图对接
 
 ```bash
-uv run orbbec-pro nav-bev --help
-uv run orbbec-pro nav-bev
+# 生成 2.5D BEV 占据雷达图（附双麦声源锁定与 VLA 场景图 JSON）
+uv run orbbec-pro nav-bev --with-audio --out output/nav_bev.png --vla-json output/vla_scene.json
 ```
 
 ```python
@@ -150,8 +149,8 @@ cv2.imwrite("output/nav_bev_hud.png", nav_engine.render_bev_hud(nav_res))
 ### CLI 与 Python SDK 调用
 
 ```bash
-uv run orbbec-pro reconstruct-mesh --help
-uv run orbbec-pro reconstruct-mesh
+# 融合 16 帧 100µm 深度导出 .OBJ 网格与光度法线图
+uv run orbbec-pro reconstruct-mesh --frames 16 --stride 2 --out-obj output/fused_mesh.obj --out-normals output/normals.png
 ```
 
 ```python
@@ -192,8 +191,8 @@ cv2.imwrite("output/normals.png", res.normal_map_bgr)
 ### CLI 与 Python SDK 调用
 
 ```bash
-uv run orbbec-pro vibrometer --help
-uv run orbbec-pro vibrometer
+# 采集 75 帧（~2.5s @ 30fps）运行非接触微振与呼吸分析
+uv run orbbec-pro vibrometer --frames 75 --out output/vibrometer.png --json
 ```
 
 ```python
@@ -238,8 +237,8 @@ cv2.imwrite("output/vibrometer_hud.png", vib.render_vibrometer_hud(res, ref_dept
 ### CLI 与 Python SDK 调用
 
 ```bash
-uv run orbbec-pro spectral-material --help
-uv run orbbec-pro spectral-material
+# 运行 850nm 跨光谱材质鉴别与透明玻璃防撞扫描
+uv run orbbec-pro spectral-material --out output/spectral_material.png --json
 ```
 
 ```python
@@ -286,8 +285,8 @@ cv2.imwrite("output/spectral_material_hud.png", scanner.render_material_hud(bund
 ### CLI 与 Python SDK 调用
 
 ```bash
-# 查看参数安全帮助（支持自定义档位、输出 HUD 对比图与 JSON）
-uv run orbbec-pro hdr-depth --help
+# 运行三档安全 HDR 深度融合并输出对比 HUD 与 JSON（自定义曝光档位请通过下方 Python SDK HDRDepthFusionEngine.capture_live_hdr_burst）
+uv run orbbec-pro hdr-depth --out output/hdr_depth.png --json
 ```
 
 ```python
@@ -340,8 +339,8 @@ cv2.imwrite("output/hdr_depth_hud.png", engine.render_hdr_hud(nominal, hdr_res))
 ### CLI 与 Python SDK 调用
 
 ```bash
-# 查看参数安全帮助（支持自定义预警/急停距离与采集帧数）
-uv run orbbec-pro safety-fence --help
+# 运行 ISO/TS 15066 三维安全光幕评估（自定义预警/急停距离与采集帧数）
+uv run orbbec-pro safety-fence --frames 8 --estop-mm 650 --warn-mm 1300 --out output/safety_fence.png --json
 ```
 
 ```python
@@ -391,8 +390,8 @@ cv2.imwrite("output/safety_fence_hud.png", fence.render_safety_hud(burst[-1], st
 ### CLI 与 Python SDK 调用
 
 ```bash
-# 查看参数安全帮助（支持自定义缺陷阈值 defect-thresh-mm 与 HUD/JSON 输出）
-uv run orbbec-pro metrology-qa --help
+# 运行 2.5D 黎曼材积与平面度缺陷质检（自定义局部凹凸缺陷阈值 --defect-mm）
+uv run orbbec-pro metrology-qa --defect-mm 5.0 --out output/metrology_qa.png --json
 ```
 
 ```python

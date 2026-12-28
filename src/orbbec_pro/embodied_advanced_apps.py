@@ -37,7 +37,11 @@ from orbbec_pro.embodied_robotics import (
     _plane_orthonormal_basis,
     _project_points_3d,
 )
-from orbbec_pro.pointcloud import colorize_depth
+from orbbec_pro.pointcloud import (
+    align_ir_to_depth_grid,
+    align_rgb_to_depth,
+    colorize_depth,
+)
 from orbbec_pro.types import (
     CameraIntrinsics,
     DepthFrame,
@@ -79,6 +83,7 @@ class HDRDepthResult:
     recovered_dark_or_far_pixels: int
     recovered_bright_close_pixels: int
     processing_ms: float
+    nominal_depth_frame: DepthFrame | None = None
 
 
 class HDRDepthFusionEngine:
@@ -233,11 +238,8 @@ class HDRDepthFusionEngine:
     @staticmethod
     def _ir_confidence_weight(ir_u16: NDArray[np.uint16], target_hw: tuple[int, int]) -> NDArray[np.float32]:
         """Map raw 16-bit IR intensity to exposure confidence weight in [0.02, 1.0]."""
-        h, w = target_hw
-        ir_f = np.asarray(ir_u16, dtype=np.float32)
-        if ir_f.shape != (h, w):
-            interp = cv2.INTER_AREA if (ir_f.shape[0] > h or ir_f.shape[1] > w) else cv2.INTER_LINEAR
-            ir_f = cv2.resize(ir_f, (w, h), interpolation=interp)
+        ir_aligned = align_ir_to_depth_grid(ir_u16, target_hw)
+        ir_f = ir_aligned.astype(np.float32, copy=False)
 
         # Peak confidence in unsaturated mid-range [40..960]
         w_mid = np.float32(0.85) + np.float32(0.15) * np.exp(
@@ -392,10 +394,9 @@ class HDRDepthFusionEngine:
         recovered_mask = fused_valid & (~nom_raw_valid)
         if np.any(recovered_mask):
             if ir_frames is not None:
-                nom_ir = np.asarray(ir_frames[nominal_index].ir_u16, dtype=np.float32)
-                if nom_ir.shape != (h, w):
-                    interp = cv2.INTER_AREA if (nom_ir.shape[0] > h or nom_ir.shape[1] > w) else cv2.INTER_LINEAR
-                    nom_ir = cv2.resize(nom_ir, (w, h), interpolation=interp)
+                nom_ir = align_ir_to_depth_grid(
+                    ir_frames[nominal_index].ir_u16, (h, w)
+                ).astype(np.float32, copy=False)
                 is_bright = (nom_ir >= np.float32(920.0)) | (
                     (nom_ir > np.float32(60.0))
                     & ((best_idx < nominal_index) | (fused_depth_mm < np.float32(750.0)))
@@ -425,6 +426,7 @@ class HDRDepthFusionEngine:
             recovered_dark_or_far_pixels=dark_rec,
             recovered_bright_close_pixels=bright_rec,
             processing_ms=(time.perf_counter() - t0) * 1000.0,
+            nominal_depth_frame=depth_frames[nominal_index],
         )
 
     def capture_live_hdr_burst(
@@ -502,17 +504,28 @@ class HDRDepthFusionEngine:
 
     def render_hdr_hud(
         self,
-        nominal_depth: DepthFrame,
+        nominal_depth: DepthFrame | None,
         result: HDRDepthResult,
     ) -> NDArray[np.uint8]:
         """Render a 1280x480 side-by-side Nominal vs Purified HDR Depth comparison HUD (BGR)."""
         pw, ph = 640, 480
-        nom_z = np.asarray(nominal_depth.depth_mm, dtype=np.float32)
         fused_z = np.asarray(result.fused_depth_mm, dtype=np.float32)
+        if result.nominal_depth_frame is not None and (
+            nominal_depth is None
+            or result.nominal_depth_frame.depth_mm.shape == fused_z.shape
+        ):
+            nom_df = result.nominal_depth_frame
+        elif nominal_depth is not None:
+            nom_df = nominal_depth
+        else:
+            raise ValueError(
+                "render_hdr_hud requires nominal_depth or result.nominal_depth_frame"
+            )
+        nom_z = np.asarray(nom_df.depth_mm, dtype=np.float32)
 
         # Left panel: Nominal single-exposure depth with purged flying pixels in bright magenta
-        left_raw = colorize_depth(nominal_depth, min_mm=350.0, max_mm=3500.0)
-        clean_nom, nom_purged = self.purify_flying_pixels(nom_z, intrinsics=nominal_depth.intrinsics)
+        left_raw = colorize_depth(nom_df, min_mm=350.0, max_mm=3500.0)
+        clean_nom, nom_purged = self.purify_flying_pixels(nom_z, intrinsics=nom_df.intrinsics)
         purged_mask = (nom_z > 0.0) & (clean_nom <= 0.0)
         if np.any(purged_mask):
             # 1px dilation makes sparse 1px silhouette flying pixels crisp and visible
@@ -527,11 +540,11 @@ class HDRDepthFusionEngine:
         synth_df = DepthFrame(
             raw=np.zeros(fused_z.shape, dtype=np.uint16),
             depth_mm=fused_z,
-            precision=nominal_depth.precision,
-            timestamp_ns=nominal_depth.timestamp_ns,
-            device_timestamp_us=nominal_depth.device_timestamp_us,
-            frame_index=nominal_depth.frame_index,
-            intrinsics=nominal_depth.intrinsics,
+            precision=nom_df.precision,
+            timestamp_ns=nom_df.timestamp_ns,
+            device_timestamp_us=nom_df.device_timestamp_us,
+            frame_index=nom_df.frame_index,
+            intrinsics=nom_df.intrinsics,
         )
         right_raw = colorize_depth(synth_df, min_mm=350.0, max_mm=3500.0)
         if fused_z.shape == nom_z.shape:
@@ -1599,23 +1612,39 @@ class VolumetricMetrologyInspector3D:
         self,
         bundle: SyncedFrameBundle,
         result: MetrologyInspectionResult,
+        extrinsics: StereoExtrinsics | None = None,
     ) -> NDArray[np.uint8]:
         """Render sub-millimeter planarity contour heatmap, defect ROIs, and item cubing overlays."""
+        h_d, w_d = bundle.depth.depth_mm.shape[:2]
         use_rgb = bundle.rgb is not None and float(bundle.rgb.bgr.mean()) > 8.0
         if use_rgb and bundle.rgb is not None:
-            canvas = bundle.rgb.bgr.copy()
-            h_img, w_img = canvas.shape[:2]
-            intr = _match_intrinsics(bundle.rgb.intrinsics, w_img, h_img)
-            ext: StereoExtrinsics | None = (
-                None
-                if bundle.rgb.intrinsics == bundle.depth.intrinsics
-                else StereoExtrinsics.astra_pro_nominal()
-            )
+            rgb = bundle.rgb
+            rgb_h, rgb_w = rgb.bgr.shape[:2]
+            if extrinsics is not None:
+                ext_use = extrinsics
+            elif rgb.intrinsics == bundle.depth.intrinsics and (rgb_h, rgb_w) == (h_d, w_d):
+                ext_use = StereoExtrinsics(
+                    rotation=np.eye(3, dtype=np.float64),
+                    translation_mm=np.zeros(3, dtype=np.float64),
+                )
+            else:
+                ext_use = StereoExtrinsics.astra_pro_nominal()
+            aligned = align_rgb_to_depth(bundle.depth, rgb, extrinsics=ext_use)
+            if (rgb_h, rgb_w) == (h_d, w_d):
+                rgb_fallback = rgb.bgr
+            else:
+                interp = cv2.INTER_AREA if (rgb_w > w_d or rgb_h > h_d) else cv2.INTER_LINEAR
+                rgb_fallback = cv2.resize(rgb.bgr, (w_d, h_d), interpolation=interp)
+            valid_depth = (bundle.depth.depth_mm > 0.0) & np.isfinite(bundle.depth.depth_mm)
+            has_aligned = valid_depth & np.any(aligned > 0, axis=2)
+            canvas = rgb_fallback.copy()
+            canvas[has_aligned] = aligned[has_aligned]
         else:
             canvas = colorize_depth(bundle.depth, min_mm=300.0, max_mm=3200.0)
-            h_img, w_img = canvas.shape[:2]
-            intr = _match_intrinsics(bundle.depth.intrinsics, w_img, h_img)
-            ext = None
+
+        h_img, w_img = canvas.shape[:2]
+        intr = _match_intrinsics(bundle.depth.intrinsics, w_img, h_img)
+        ext: StereoExtrinsics | None = None
 
         # 1. Sub-millimeter planarity deviation contour heatmap (Blue=Dent, Green=Flat, Red=Bulge)
         viz = self._last_viz

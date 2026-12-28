@@ -6,6 +6,26 @@
 
 ---
 
+## [v0.3.2] — 2026-12-28
+
+### Added
+- **100% 本地离线 GPU WebGL Three.js 引擎**：内嵌 `three@0.165.0`（`src/orbbec_pro/static/vendor/three.module.min.js`）与修复裸模块导入路径的 `OrbitControls.js`（附 `THREE_LICENSE`），彻底移除外网 CDN 依赖，局域网加载耗时 `<5 ms`，激活浏览器硬件 WebGL 渲染与预分配显存缓冲。
+- **出厂 `DCRCDIS = -26.3 mm` 硬件双目基线自动读取与 `1280×1024` 5:4 中心裁剪对齐**：自动从硬件寄存器读取双目基线并兼容跨分辨率 5:4 中心裁剪像素配准，消除近距视差与比例错位。
+- **全仓库 8 个 Markdown 文档与 `systemd` 全链路一致性审计**：[`README.md`](README.md) §3.3 补齐全部 18 个 CLI 子命令真实参数示例；[`docs/EMBODIED_APPLICATIONS.md`](docs/EMBODIED_APPLICATIONS.md) 替换裸 `--help` 占位符为全部 8 大引擎可直接复制执行的真实 CLI 命令。
+
+### Changed
+- **默认 `1280×1024` 超清红外 (`JPEG Q92`) + 高速采集自动 `30 FPS` 瞬时切频**：微振仪、安全围栏、多帧网格与 HDR 采集期间自动临时切换至 `30 FPS` 满速采样，采集完成后无感恢复 `1280×1024` 超清红外。
+- **后台零空转节能架构**：引入 UVC 空闲 `grab-only` 免解码、单通道灰度红外直编、后台线程 JSON 序列化与浏览器页面隐藏自动休眠，CPU 占用降低 **`>60%`**。
+- **标准化 `drivers/linux/orbbec-studio.service`**：对齐 [`docs/LINUX_PLAYBOOK.md`](docs/LINUX_PLAYBOOK.md) 最佳实践，补齐 `After=network.target sound.target`、`SupplementaryGroups=video audio plugdev`、`Environment="PYTHONUNBUFFERED=1"`、`KillSignal=SIGINT` 与 `TimeoutStopSec=10`（保留 `User=minorli`、`Group=minorli` 与 `.venv/bin/orbbec-pro` 路径）。
+- **同步文档版本与实测口径至 `v0.3.2`**：更新 [`README.md`](README.md)、[`docs/EMBODIED_APPLICATIONS.md`](docs/EMBODIED_APPLICATIONS.md)、[`docs/LINUX_PLAYBOOK.md`](docs/LINUX_PLAYBOOK.md)（标注 `1280×1024` 与 Depth 同开共享 CMOS `7.35 FPS`、单开 IR 或 `640×480` 为 `30 FPS`）与 [`docs/TERMINOLOGY_GUIDE.md`](docs/TERMINOLOGY_GUIDE.md)（修正 `SXGA 1280×1024` 并发帧率并统一 FW `5.8.22` MX400 APC 看门狗为 `~130 ms`）。
+
+### Fixed
+- **修复 [`drivers/linux/HARDWARE_PROBE.md`](drivers/linux/HARDWARE_PROBE.md) 中的本地绝对路径死链**：改为 GitHub 可正常跳转的同目录相对链接（指向 [`drivers/linux/99-orbbec-pro.rules`](drivers/linux/99-orbbec-pro.rules) 与 [`drivers/linux/install_drivers.sh`](drivers/linux/install_drivers.sh)）。
+- **修复 [`docs/EMBODIED_APPLICATIONS.md`](docs/EMBODIED_APPLICATIONS.md) 中的错误 CLI 参数说明**：将 `metrology-qa` 的 `defect-thresh-mm` 修正为真实参数 `--defect-mm`；修正 `hdr-depth` 注释（自定义曝光档位须通过 Python SDK `HDRDepthFusionEngine.capture_live_hdr_burst`，CLI 暴露 `--out` 与 `--json`）。
+- **清除过时的 `~60 ms` APC 看门狗与 `1280×1024@30` 并发深度旧表述**：在 `README.md`、`docs/TERMINOLOGY_GUIDE.md` 与 `docs/LINUX_PLAYBOOK.md` 中统一修正为 FW `5.8.22` 实测值（看门狗 **`~130 ms`**，同开 Depth 锁步 **`7.35 FPS`**）。
+
+---
+
 ## [v0.3.1] — 2026-12-28
 
 ### Changed

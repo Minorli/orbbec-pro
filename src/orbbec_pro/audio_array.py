@@ -60,16 +60,26 @@ def discover_astra_audio_device() -> str | None:
     return None
 
 
-def set_mic_gain_db(gain_db: float = 24.0, card: str = "Pro") -> bool:
+def set_mic_gain_db(gain_db: float = 24.0, card: str | None = None) -> bool:
     """Set Astra Pro ALSA microphone capture gain in dB (clamped to 0..60 dB, 0.5 dB/step)."""
     if not sys.platform.startswith("linux"):
         return False
     if shutil.which("amixer") is None:
         return False
 
+    target_card = card
+    if target_card is None:
+        dev = discover_astra_audio_device()
+        if dev and dev.startswith("hw:"):
+            target_card = dev[3:].split(",", 1)[0].strip() or "Pro"
+        elif dev:
+            target_card = dev
+        else:
+            target_card = "Pro"
+
     clamped = float(np.clip(gain_db, 0.0, 60.0))
     step = int(round(clamped * 2.0))
-    cmd = ["amixer", "-q", "-c", str(card), "sset", "Mic", str(step), "unmute"]
+    cmd = ["amixer", "-q", "-c", str(target_card), "sset", "Mic", str(step), "unmute"]
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=3.0, check=False)
         return proc.returncode == 0

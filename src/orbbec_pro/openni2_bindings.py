@@ -13,6 +13,7 @@ import math
 import os
 import platform
 import sys
+import tempfile
 import threading
 from pathlib import Path
 from typing import Any
@@ -95,9 +96,10 @@ OBEXTENSION_ID_LASER_EN = 15
 OBEXTENSION_ID_SERIALNUMBER = 16
 OBEXTENSION_ID_DEVICETYPE = 17
 
-# PrimeSense / PS1080 module properties (PS1080.h)
+# PrimeSense / PS1080 module & stream properties (PS1080.h)
 XN_MODULE_PROPERTY_EMITTER_STATE = 0x1080E007
 XN_MODULE_PROPERTY_APC_ENABLED = 0x1080FF91
+XN_STREAM_PROPERTY_DCMOS_RCMOS_DISTANCE = 0x1080100F
 
 # Stream properties
 ONI_STREAM_PROPERTY_CROPPING = 0
@@ -443,7 +445,8 @@ class OpenNI2Runtime:
         lib.oniFrameRelease.restype = None
 
     def _initialize(self) -> None:
-        log_dir = Path("/tmp/orbbec_openni_log")
+        uid_suffix = f"_{os.getuid()}" if hasattr(os, "getuid") else ""
+        log_dir = Path(tempfile.gettempdir()) / f"orbbec_openni_log{uid_suffix}"
         log_dir.mkdir(parents=True, exist_ok=True)
 
         # Redirect OpenNI2 logs away from caller cwd and silence console spam.
@@ -779,6 +782,20 @@ class OpenNI2Stream:
         if not math.isfinite(fval):
             return None
         return fval
+
+    def get_property_double(self, property_id: int) -> float | None:
+        handle = self._require_handle()
+        val = ctypes.c_double(0.0)
+        size = ctypes.c_int(ctypes.sizeof(val))
+        status = self._rt.lib.oniStreamGetProperty(
+            handle, property_id, ctypes.byref(val), ctypes.byref(size)
+        )
+        if status != ONI_STATUS_OK:
+            return None
+        dval = float(val.value)
+        if not math.isfinite(dval):
+            return None
+        return dval
 
     def get_fov(self) -> tuple[float | None, float | None]:
         """Return (hfov_rad, vfov_rad) from OpenNI2 stream properties."""

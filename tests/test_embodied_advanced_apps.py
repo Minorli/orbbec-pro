@@ -25,6 +25,7 @@ from orbbec_pro.embodied_advanced_apps import (
 from orbbec_pro.types import (
     CameraIntrinsics,
     DEFAULT_DEPTH_INTRINSICS_640X480,
+    DEFAULT_RGB_INTRINSICS_640X480,
     DepthFrame,
     DepthPrecision,
     IRFrame,
@@ -247,11 +248,16 @@ def test_hdr_fusion_recovers_shiny_and_dark_and_purges_flying_pixels() -> None:
     for fv, fu in flying_coords:
         assert abs(float(result.fused_depth_mm[fv, fu]) - 860.0) > 100.0
 
-    # Verify HUD rendering produces 1280x480 BGR comparison canvas
+    # Verify HUD rendering produces 1280x480 BGR comparison canvas (both explicit and nominal=None)
+    assert result.nominal_depth_frame is depth_frames[1]
     hud = engine.render_hdr_hud(depth_frames[1], result)
     assert hud.shape == (480, 1280, 3)
     assert hud.dtype == np.uint8
     assert int(hud.max()) > 100
+
+    hud_auto = engine.render_hdr_hud(None, result)
+    assert hud_auto.shape == (480, 1280, 3)
+    np.testing.assert_array_equal(hud_auto, hud)
 
 
 def test_hdr_purify_grazing_ramp_preserves_tilted_plane() -> None:
@@ -662,4 +668,49 @@ def test_edge_cases_empty_frames_sxga_ir_and_static_estop() -> None:
     assert empty_met.items == []
     assert empty_met.total_integrated_volume_cm3 == 0.0
     assert insp.render_metrology_hud(empty_bundle, empty_met).shape == (480, 640, 3)
+
+
+def test_metrology_hud_cross_res_1280x720_rgb_renders_planarity_heatmap() -> None:
+    """AUD-02 regression: 1280x720 RGB + 640x480 Depth renders 480x640 pixel-locked planarity HUD."""
+    intr_d = DEFAULT_DEPTH_INTRINSICS_640X480
+    h, w = intr_d.height, intr_d.width
+    base_z = _ray_cast_tilted_tabletop_scene(intr=intr_d, tilt_deg=8.0, plane_z_center_mm=1000.0)
+    cos_t = math.cos(math.radians(8.0))
+
+    u = np.arange(w, dtype=np.float32)[None, :]
+    v = np.arange(h, dtype=np.float32)[:, None]
+    bulge_h = np.float32(7.5) * np.exp(-0.5 * (((u - 200.0) ** 2 + (v - 240.0) ** 2) / (18.0 ** 2)) ** 2)
+    dent_h = np.float32(-6.8) * np.exp(-0.5 * (((u - 440.0) ** 2 + (v - 240.0) ** 2) / (18.0 ** 2)) ** 2)
+    rng = np.random.default_rng(42)
+    noise = rng.normal(0.0, 0.35, size=(h, w)).astype(np.float32)
+    z_panel = base_z - (bulge_h + dent_h) / np.float32(cos_t) + noise
+
+    rgb_720 = _make_rgb_frame(
+        shape_hw=(720, 1280),
+        intrinsics=DEFAULT_RGB_INTRINSICS_640X480.scaled_square_pixels(1280, 720),
+    )
+    bundle = SyncedFrameBundle(
+        depth=_make_depth_frame(z_panel, intrinsics=intr_d),
+        rgb=rgb_720,
+    )
+
+    inspector = VolumetricMetrologyInspector3D()
+    result = inspector.inspect(bundle, defect_thresh_mm=5.0)
+    assert result.planarity is not None
+    assert len(result.planarity.defect_rois_xywh) == 2
+
+    hud = inspector.render_metrology_hud(bundle, result)
+    assert hud.shape == (480, 640, 3)
+    assert hud.dtype == np.uint8
+
+    # Verify planarity heatmap actually rendered onto the neutral gray RGB canvas:
+    # - Flat region patch mean turns green (G > R and G > B)
+    # - Bulge peak (200, 240) turns red (R > B)
+    # - Dent valley (440, 240) turns blue (B > R)
+    flat_patch = hud[210:270, 290:350].astype(np.float32).mean(axis=(0, 1))
+    bulge_px = hud[240, 200].astype(np.int32)
+    dent_px = hud[240, 440].astype(np.int32)
+    assert flat_patch[1] > flat_patch[0] + 10.0 and flat_patch[1] > flat_patch[2] + 10.0
+    assert bulge_px[2] > bulge_px[0] + 30
+    assert dent_px[0] > dent_px[2] + 30
 

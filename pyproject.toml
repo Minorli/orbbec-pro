@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "orbbec-pro"
-version = "0.3.1"
+version = "0.3.2"
 description = "Orbbec Astra Pro Cross-Platform 3D Structured-Light HAL, Multi-Sensor Playground, WebGL Studio & Spatial Perception Suite (Linux & macOS)"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
@@ -30,7 +30,11 @@ orbbec-pro = "orbbec_pro.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/orbbec_pro"]
+artifacts = ["src/orbbec_pro/static/vendor/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+filterwarnings = [
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]

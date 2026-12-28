@@ -15,8 +15,8 @@
 | `acl` / `usbutils` | installed via `apt-get` |
 
 Installed artifacts:
-- Udev rules: [99-orbbec-pro.rules](file:///home/minorli/orbbec/drivers/linux/99-orbbec-pro.rules) → installed to `/etc/udev/rules.d/99-orbbec-pro.rules`
-- Installer script: [install_drivers.sh](file:///home/minorli/orbbec/drivers/linux/install_drivers.sh) (idempotent; adds target user to `video,audio,plugdev`, reloads & triggers udev)
+- Udev rules: [99-orbbec-pro.rules](./99-orbbec-pro.rules) → installed to `/etc/udev/rules.d/99-orbbec-pro.rules`
+- Installer script: [install_drivers.sh](./install_drivers.sh) (idempotent; adds target user to `video,audio,plugdev`, reloads & triggers udev)
 
 ---
 

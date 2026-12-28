@@ -92,6 +92,7 @@ class AstraProCamera:
         self.enable_depth = bool(enable_depth)
         self.enable_rgb = bool(enable_rgb)
         self.enable_ir = bool(enable_ir)
+        self._explicit_extrinsics = extrinsics is not None
         self.extrinsics = (
             extrinsics if extrinsics is not None else StereoExtrinsics.astra_pro_nominal()
         )
@@ -174,6 +175,14 @@ class AstraProCamera:
             ds.set_mirroring(False)
             self._depth_intrinsics = ds.get_intrinsics(self.width, self.height)
             ds.start()
+            if not self._explicit_extrinsics:
+                dcrc_cm = ds.get_property_double(
+                    oni.XN_STREAM_PROPERTY_DCMOS_RCMOS_DISTANCE
+                )
+                if dcrc_cm is not None and 0.5 <= dcrc_cm <= 10.0:
+                    self.extrinsics = StereoExtrinsics.astra_pro_nominal(
+                        -round(dcrc_cm * 10.0, 2)
+                    )
             self._depth_stream = ds
         except Exception:
             ds.destroy()
@@ -356,7 +365,9 @@ class AstraProCamera:
                     "depth_resolution": [self.width, self.height],
                     "ir_resolution": [self.ir_width, self.ir_height],
                     "rgb_resolution": [self.rgb_width, self.rgb_height],
+                    "ir_enabled": bool(self.enable_ir),
                     "ir_concurrent_supported": self._ir_concurrent_supported,
+                    "stereo_baseline_mm": float(self.extrinsics.translation_mm[0]),
                 },
             )
 
@@ -414,10 +425,16 @@ class AstraProCamera:
             dev = self._require_device()
             return dev.get_property_int(oni.OBEXTENSION_ID_IR_GAIN)
 
-    def set_ir_gain(self, gain: int) -> bool:
+    def set_ir_gain(self, gain: int, *, allow_unsafe: bool = False) -> bool:
+        gain_i = int(gain)
+        if not allow_unsafe and not (1 <= gain_i <= 127):
+            raise ValueError(
+                f"IR gain {gain_i} outside safe hardware range [1, 127] "
+                "(pass allow_unsafe=True to override)"
+            )
         with self._lock:
             dev = self._require_device()
-            return dev.set_property_int(oni.OBEXTENSION_ID_IR_GAIN, int(gain))
+            return dev.set_property_int(oni.OBEXTENSION_ID_IR_GAIN, gain_i)
 
     def get_ir_exposure(self) -> int | None:
         with self._lock:
@@ -425,9 +442,14 @@ class AstraProCamera:
             return dev.get_property_int(oni.OBEXTENSION_ID_IR_EXP)
 
     def set_ir_exposure(self, exposure: int) -> bool:
+        exp_i = int(exposure)
+        if not (0 <= exp_i <= 100000):
+            raise ValueError(
+                f"IR exposure {exp_i} outside valid hardware range [0, 100000]"
+            )
         with self._lock:
             dev = self._require_device()
-            return dev.set_property_int(oni.OBEXTENSION_ID_IR_EXP, int(exposure))
+            return dev.set_property_int(oni.OBEXTENSION_ID_IR_EXP, exp_i)
 
     # ------------------------------------------------------------------
     # Dynamic Stream Configuration

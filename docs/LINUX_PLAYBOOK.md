@@ -157,7 +157,7 @@ Astra Pro 的红外投射器通过衍射光学元件（DOE）向场景投射高�
 
 | IR 硬件分辨率与帧率 | 像素量（相对 `640×480`） | 宽高比 | 与 `640×480@30` Depth + MJPG RGB 并发 | 推荐用途 |
 | --- | ---: | :---: | :---: | --- |
-| **`1280×1024 @ 30 FPS`** | **1.31 MP (`4.27×`)** | `5:4` (SXGA) | 🔒 **触发共享 CMOS 锁频至 `7.35 FPS`** | 静态细腻采样、主动散斑滤除精检（详见 [白皮书 §2.3](HARDWARE_LIMITS_BENCHMARK.md#23-三大关键底层架构发现)） |
+| **`1280×1024 @ 30 FPS`** | **1.31 MP (`4.27×`)** | `5:4` (SXGA) | 🔒 **触发共享 CMOS 锁频至 `7.35 FPS`**（与 Depth 同开时共享 CMOS 7.35 FPS；单开 IR 或 640×480 为 30 FPS） | Web Studio 默认超清红外、主动散斑滤除精检（详见 [白皮书 §2.3](HARDWARE_LIMITS_BENCHMARK.md#23-三大关键底层架构发现)） |
 | **`1280×960 @ 30 FPS`** | 1.23 MP (`4.00×`) | `4:3` | ⚠️ 共享单色 CMOS 读出模式 | 与 `640×480` 深度图 4:3 视野严格匹配 |
 | `1280×720 @ 30 FPS` | 0.92 MP (`3.00×`) | `16:9` | ⚠️ 共享单色 CMOS 读出模式 | 与 `1280×720` RGB 宽屏视角构图对齐 |
 | **`640×480 @ 30 FPS`** | 0.31 MP (`1.00×`) | `4:3` | ✅ **实测 `29.72 FPS` 满血零饱和**（`24.51 MB/s`） | **动态具身机器人 / 实时避障 / 玻璃防撞黄金配置** |
@@ -173,7 +173,7 @@ Astra Pro 的红外投射器通过衍射光学元件（DOE）向场景投射高�
 
 ### 2.4 被动 850nm NIR 夜视模式（关闭散斑 / MX400 看门狗抑制与双路径调优）
 
-在 **FW `5.8.22` (MX400 / RD108C-009)** 上，如果仅调用 `OBEXTENSION_ID_LASER_EN (15) = 0`，固件内部的 **APC（Automatic Power Control）** 会在约 **60 ms** 内自动重新点亮激光器，导致你以为关了灯却依然拍到满屏散斑。
+在 **FW `5.8.22` (MX400 / RD108C-009)** 上，如果仅调用 `OBEXTENSION_ID_LASER_EN (15) = 0`，固件内部的 **APC（Automatic Power Control）** 会在约 **`~130 ms`**（FW `5.8.22` 实测）内自动重新点亮激光器，导致你以为关了灯却依然拍到满屏散斑。
 
 `AstraProCamera.set_laser(False)` 与 `capture_active_vs_passive_ir()` 的三重抑制机制：
 1. **同步关闭 APC**：写入 `XN_MODULE_PROPERTY_APC_ENABLED (0x1080FF91) = 0`；
@@ -190,8 +190,8 @@ Astra Pro 的红外投射器通过衍射光学元件（DOE）向场景投射高�
 
 | 场景目标 | 推荐硬件与管线组合 | 关键参数与取舍 |
 | --- | --- | --- |
-| **路径 A：Laser ON 平滑夜视（3D 深度不中断）** | `IR Res: 1280×1024@30` + **`IR Filter: despeckle`** | 依靠 `4.27×` 原生像素 + 中值/双边/16-bit 时域 EMA 滤除 2–4px 散斑；保持 `ir_gain` 默认 (`96`) 防噪点放大，3D 点云与夜视画面可全天候同步运行 |
-| **路径 B：Laser OFF 纯净被动 NIR（极限画质）** | `IR Res: 1280×1024@30` + `set_laser(False)`（APC 抑制）+ **`IR Filter: soft`** | 物理关闭散斑（拉普拉斯高频能量骤降 **`4655.5x`**）；**优先调高 `ir_exposure`（默认 `1049`）** 提亮暗室，尽量压低 `ir_gain` 以抑制底噪；此时深度测距暂停 |
+| **路径 A：Laser ON 平滑夜视（3D 深度不中断）** | `IR Res: 1280×1024@30` `(与 Depth 同开时共享 CMOS 7.35 FPS；单开 IR 或 640×480 为 30 FPS)` + **`IR Filter: despeckle`** | 依靠 `4.27×` 原生像素 + 中值/双边/16-bit 时域 EMA 滤除 2–4px 散斑；保持 `ir_gain` 默认 (`96`) 防噪点放大，3D 点云与夜视画面可同步运行 |
+| **路径 B：Laser OFF 纯净被动 NIR（极限画质）** | `IR Res: 1280×1024@30` `(与 Depth 同开时共享 CMOS 7.35 FPS；单开 IR 或 640×480 为 30 FPS)` + `set_laser(False)`（APC 抑制）+ **`IR Filter: soft`** | 物理关闭散斑（拉普拉斯高频能量骤降 **`4655.5x`**）；**优先调高 `ir_exposure`（默认 `1049`）** 提亮暗室，尽量压低 `ir_gain` 以抑制底噪；此时深度测距暂停 |
 
 实测一键对比命令：
 ```bash
@@ -226,10 +226,13 @@ uv run orbbec-pro audio-doa --duration 2.0 --gain-db 24.0 --save-wav output/doa.
 
 ### 2.6 Web 4-Tab 工作台与 `systemd` 常驻守护进程部署（SSH 服务器）
 
-在无头 Linux/SSH 服务器上长期运行 WebGL 3D Studio，建议通过 `systemd` 托管 `orbbec-pro studio`。`v0.3.0` 升级为 **8 大生产引擎 + 18 个 CLI 子命令**，统一接入 **4-Tab 工业级工作台**：`3D Studio` | `Embodied Robotics` | `Optical Physics` | `Silicon Limits`（完整说明与 CLI 安全用法见 [`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)）。
+在无头 Linux/SSH 服务器上长期运行 WebGL 3D Studio，建议通过 `systemd` 托管 `orbbec-pro studio`。`v0.3.2` 提供 **8 大生产引擎 + 18 个 CLI 子命令**，统一接入 **100% 本地离线 GPU WebGL 4-Tab 工业级工作台**：`3D Studio` | `Embodied Robotics` | `Optical Physics` | `Silicon Limits`（完整说明与 CLI 安全用法见 [`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)）。
 
-#### Studio 界面关键功能与调优指南
-- **`IR Res` 与 `IR Filter` 高清红外热切换**：Web Studio 默认直开 **`1280×1024 SXGA (1.31MP, JPEG Q92)`** 呈现 `4.27×` 细腻红外画质（此时共享 CMOS 时钟为 `7.35 FPS`，与浏览器 WebSocket 推流节拍高度契合）；需要高速运动跟踪时可一键切至 `640×480@30` 跑满 **`29.72 FPS`** 同步流；`IR Filter` 提供 **`soft`**、**`despeckle`** 与 **`speckle`** 三模式实时切换。
+#### Studio 界面关键功能与调优指南（`v0.3.2` 架构升级）
+- **100% 本地离线 GPU WebGL Three.js 引擎**：内嵌 `three@0.165.0` 与修复裸模块导入的 `OrbitControls.js`（`src/orbbec_pro/static/vendor/`），零外网 CDN 依赖、局域网 `<5 ms` 加载并真正激活浏览器硬件 WebGL 点云渲染 + 预分配显存缓冲。
+- **默认 `1280×1024` 超清红外 (`JPEG Q92`) + 高速采集自动 `30 FPS` 瞬时切频**：启动默认直开 **`1280×1024 SXGA (1.31MP, JPEG Q92)`** 呈现 `4.27×` 细腻红外画质（与 Depth 同开时共享 CMOS 时钟 `7.35 FPS`）；在微振仪、安全围栏、多帧网格与 HDR 采集期间**自动临时切至 `30 FPS` 满速采样，采完无感恢复 `1280×1024` 超清红外**；也可手动切至 `640×480@30` 跑满 **`29.72 FPS`** 同步流。`IR Filter` 提供 **`soft`**、**`despeckle`** 与 **`speckle`** 三模式实时切换。
+- **后台零空转节能架构**：UVC 空闲 `grab-only` 免解码、单通道灰度红外直编、后台线程 JSON 序列化与页面隐藏自动休眠，CPU 占用降低 **`>60%`**。
+- **出厂 `DCRCDIS = -26.3 mm` 硬件双目基线自动读取** 与 **`1280×1024` 5:4 中心裁剪跨分辨率像素对齐**。
 - **`EN·中 / EN / 中文` 三态专业界面 + 悬停百科卡片（`#pro-tooltip`）+ 内置词典抽屉（`📖 词典`）**：默认 `EN·中` 保留标准英文术语并给出简明中文说明；鼠标悬停任意参数/按钮即可查看物理本质与本机调参范围，点击 `📖 词典` 支持即时搜索（完整离线版见 [`docs/TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md)）。
 - **`Density: 1x Full (~285k pts) / 2x / 3x` 点云密度热切换**：远程带宽受限或低配浏览器选 `2x` / `3x`；局域网桌面 GPU 选 `1x Full` 呈现最高约 285k–307k 个亚毫米级点。
 - **`Denoise` 保边多帧时域降噪（Temporal EMA）**：三角测距的深度噪声随距离呈平方放大（$\sigma_z \propto Z^2$），叠加 850nm DOE 散斑量化起伏会使单帧远距墙面出现颗粒闪烁。开启 `Denoise` 对静止区域进行多帧指数滑动平均，遇到深度突变（边缘/运动目标）时自动断开历史混合，兼顾平滑度与锐利轮廓。
@@ -366,7 +369,7 @@ with AstraProCamera(enable_depth=False, enable_rgb=False, enable_ir=True) as cam
     cv2.imwrite("output/ir_pas.png", normalize_ir_u8(passive_ir, clahe=True))
 ```
 
-> **提示（v0.1.4）**：在支持原生 SXGA 的设备上，可通过 `cam.set_ir_resolution()` 切换至 **`1280×1024 @ 30 FPS`**，并配合 `orbbec_pro.pointcloud.enhance_ir_frame()` 在 `"soft"`（`gamma=0.72` + 时域 EMA）、`"despeckle"`（开激光散斑滤除平滑夜视）与 `"speckle"`（CLAHE 高对比度散斑）三模式间切换。
+> **提示（v0.1.4 / v0.3.2）**：在支持原生 SXGA 的设备上，可通过 `cam.set_ir_resolution()` 切换至 **`1280×1024 @ 30 FPS`** `(与 Depth 同开时共享 CMOS 7.35 FPS；单开 IR 或 640×480 为 30 FPS)`，并配合 `orbbec_pro.pointcloud.enhance_ir_frame()` 在 `"soft"`（`gamma=0.72` + 时域 EMA）、`"despeckle"`（开激光散斑滤除平滑夜视）与 `"speckle"`（CLAHE 高对比度散斑）三模式间切换。
 
 ### 3.4 双麦录音与 GCC-PHAT 声源定位（DOA）
 
@@ -427,7 +430,7 @@ with AstraProCamera(precision=DepthPrecision.MM_1) as cam, BodyGestureTracker3D(
 
 - 项目主页与架构概览：[`README.md`](../README.md)
 - 芯片底层寄存器、物理极限与具身选型白皮书（v2 `v0.3.0`）：[`docs/HARDWARE_LIMITS_BENCHMARK.md`](HARDWARE_LIMITS_BENCHMARK.md)
-- 具身智能、工业安全质检与八大高阶光学应用指南（`v0.3.0`）：[`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)
+- 具身智能、工业安全质检与八大高阶光学应用指南（`v0.3.2`）：[`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)
 - 3D 结构光、红外光学、具身智能、硅片极限与工业安全质检术语全解词典（50 项）：[`docs/TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md)
 - 版本变更日志：[`CHANGELOG.md`](../CHANGELOG.md)
 - Linux 完整探测记录与描述符清单：[`drivers/linux/HARDWARE_PROBE.md`](../drivers/linux/HARDWARE_PROBE.md)

@@ -1,15 +1,19 @@
 [Unit]
 Description=Orbbec Astra Pro 3D Structured-Light WebGL Studio
-After=network.target
+After=network.target sound.target
 
 [Service]
 Type=simple
 User=minorli
 Group=minorli
+SupplementaryGroups=video audio plugdev
 WorkingDirectory=/home/minorli/orbbec
+Environment="PYTHONUNBUFFERED=1"
 ExecStart=/home/minorli/orbbec/.venv/bin/orbbec-pro studio --host 0.0.0.0 --port 8765
 Restart=on-failure
 RestartSec=2
+KillSignal=SIGINT
+TimeoutStopSec=10
 
 [Install]
 WantedBy=multi-user.target

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import threading
 
 import cv2
 import numpy as np
@@ -28,6 +29,43 @@ _ACCENT_AMBER_BGR = (60, 190, 250)
 _ACCENT_RED_BGR = (80, 90, 245)
 _TEXT_PRIMARY_BGR = (242, 245, 248)
 _TEXT_MUTED_BGR = (180, 172, 160)
+
+_CLAHE_TLS = threading.local()
+
+
+def _get_clahe(clip_limit: float, tile_grid_size: tuple[int, int] = (8, 8)) -> cv2.CLAHE:
+    """Return a thread-local cached cv2.CLAHE instance to avoid per-frame C++ allocations."""
+    cache: dict[tuple[float, tuple[int, int]], cv2.CLAHE] | None = getattr(
+        _CLAHE_TLS, "cache", None
+    )
+    if cache is None:
+        cache = {}
+        _CLAHE_TLS.cache = cache
+    key = (float(clip_limit), tile_grid_size)
+    enhancer = cache.get(key)
+    if enhancer is None:
+        enhancer = cv2.createCLAHE(clipLimit=clip_limit, tileGridSize=tile_grid_size)
+        cache[key] = enhancer
+    return enhancer
+
+
+def align_ir_to_depth_grid(
+    ir_u16: NDArray[np.uint16], target_hw: tuple[int, int]
+) -> NDArray[np.uint16]:
+    """Align a uint16 IR frame onto a target (H, W) depth grid without 5:4 -> 4:3 vertical stretch.
+
+    When ``ir_u16`` is native SXGA ``(1024, 1280)`` and ``target_hw`` has an exact 4:3 aspect
+    ratio (e.g. ``(480, 640)`` or ``(240, 320)``), center-crops the active ``960x1280`` window
+    ``ir_u16[32:992, :]`` before ``cv2.INTER_AREA`` resampling to eliminate the 16-pixel vertical
+    offset/stretch between 5:4 SXGA IR and 4:3 VGA Depth.
+    """
+    th, tw = int(target_hw[0]), int(target_hw[1])
+    if ir_u16.shape == (th, tw):
+        return ir_u16
+    if ir_u16.shape == (1024, 1280) and th * 4 == tw * 3:
+        src = ir_u16[32:992, :]
+        return cv2.resize(src, (tw, th), interpolation=cv2.INTER_AREA)
+    return cv2.resize(ir_u16, (tw, th), interpolation=cv2.INTER_AREA)
 
 
 def _match_intrinsics(intr: CameraIntrinsics, width: int, height: int) -> CameraIntrinsics:
@@ -218,8 +256,7 @@ def normalize_ir_u8(ir: IRFrame, clahe: bool = True) -> NDArray[np.uint8]:
         norm = np.clip((arr.astype(np.float32) - float(lo)) / float(hi - lo), 0.0, 1.0)
         out = (norm * 255.0).astype(np.uint8)
     if clahe:
-        enhancer = cv2.createCLAHE(clipLimit=2.5, tileGridSize=(8, 8))
-        out = enhancer.apply(out)
+        out = _get_clahe(2.5, (8, 8)).apply(out)
     return out
 
 
@@ -283,7 +320,7 @@ def enhance_ir_frame(
 
     if mode == "speckle":
         u8 = _ir_stretch_gamma_u8(cur, 1.0, 99.6, gamma=None, min_span=0.0)
-        u8 = cv2.createCLAHE(clipLimit=2.2, tileGridSize=(8, 8)).apply(u8)
+        u8 = _get_clahe(2.2, (8, 8)).apply(u8)
         return u8, cur
 
     if mode not in ("soft", "despeckle"):

@@ -1513,6 +1513,7 @@ def _run_single_usb_mode(
     last_depth_mm: NDArray[np.float32] | None = None
 
     rgb_ts_ns: list[int] = []
+    rgb_ts_lock = threading.Lock()
     rgb_monitor_stop = threading.Event()
     rgb_monitor_thread: threading.Thread | None = None
     rgb_started = False
@@ -1597,7 +1598,8 @@ def _run_single_usb_mode(
                     f = uvc.get_latest(timeout_ms=0, copy=False)
                     if f is not None and f.frame_index != last_idx:
                         last_idx = f.frame_index
-                        rgb_ts_ns.append(f.timestamp_ns)
+                        with rgb_ts_lock:
+                            rgb_ts_ns.append(f.timestamp_ns)
                     time.sleep(0.002)
 
             rgb_monitor_thread = threading.Thread(
@@ -1643,7 +1645,8 @@ def _run_single_usb_mode(
                 warm_counts[k] += 1
 
         # Reset RGB timestamps right after warmup for synchronized measurement window
-        rgb_ts_ns.clear()
+        with rgb_ts_lock:
+            rgb_ts_ns.clear()
 
         # Measurement phase
         oni_ts: dict[str, list[int]] = {k: [] for k, _ in active_streams}
@@ -1728,7 +1731,9 @@ def _run_single_usb_mode(
                 saturated = True
 
         if rgb_cfg is not None and rgb_started:
-            r_stats = compute_interval_stats(rgb_ts_ns)
+            with rgb_ts_lock:
+                rgb_ts_snapshot = list(rgb_ts_ns)
+            r_stats = compute_interval_stats(rgb_ts_snapshot)
             rw, rh, rfps = rgb_cfg
             mjpg_bpf = mjpg_bytes_map.get((rw, rh), int(rw * rh * 3 // 15))
             r_wire_mbps = (mjpg_bpf * r_stats["actual_fps"]) / 1e6
