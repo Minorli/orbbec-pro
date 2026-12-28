@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "orbbec-pro"
-version = "0.3.0"
+version = "0.3.1"
 description = "Orbbec Astra Pro Cross-Platform 3D Structured-Light HAL, Multi-Sensor Playground, WebGL Studio & Spatial Perception Suite (Linux & macOS)"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"

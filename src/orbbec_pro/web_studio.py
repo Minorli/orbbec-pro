@@ -293,7 +293,8 @@ def _build_stream_payload(
         else:
             ir_u8 = _pc_mod.normalize_ir_u8(bundle.ir, clahe=(ir_mode == "speckle"))
         ir_bgr = cv2.cvtColor(ir_u8, cv2.COLOR_GRAY2BGR)
-        ir_jpg_b64 = _encode_jpeg_b64(ir_bgr, quality=88)
+        ir_q = 92 if ir_bgr.shape[1] >= 1280 else 88
+        ir_jpg_b64 = _encode_jpeg_b64(ir_bgr, quality=ir_q)
 
     pc = _pc_mod.depth_to_pointcloud(
         bundle.depth,
@@ -1605,9 +1606,9 @@ def _studio_html() -> str:
         <div class="row">
           <span data-i18n="lbl_irres" data-tip="irres" style="white-space:nowrap;">IR Res 红外分辨率</span>
           <select id="sel-ir-res">
-            <option value="640x480" selected>640×480 VGA · 30 FPS Lockstep</option>
+            <option value="1280x1024" selected>1280×1024 SXGA 1.3MP (7.4 FPS Ultra-HD)</option>
             <option value="1280x960">1280×960 HD (7.4 FPS)</option>
-            <option value="1280x1024">1280×1024 SXGA 1.3MP (7.4 FPS Ultra-HD)</option>
+            <option value="640x480">640×480 VGA · 30 FPS Lockstep</option>
           </select>
         </div>
         <div class="row">
@@ -4753,8 +4754,8 @@ def create_studio_app(
             cam = AstraProCamera(
                 precision=DepthPrecision.UM_100,
                 enable_ir=True,
-                ir_width=640,
-                ir_height=480,
+                ir_width=1280,
+                ir_height=1024,
             )
             state["camera"] = cam
             state["owns_camera"] = True
@@ -4781,7 +4782,7 @@ def create_studio_app(
 
     app = FastAPI(
         title="Orbbec Astra Pro 3D Web Studio",
-        version="0.3.0",
+        version="0.3.1",
         lifespan=lifespan,
     )
     app.state.studio_state = state

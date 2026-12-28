@@ -340,7 +340,7 @@ def fake_perception_module(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_studio_index_and_telemetry() -> None:
     cam = FakeAstraProCamera()
     app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
-    assert app.version == "0.3.0"
+    assert app.version == "0.3.1"
     with TestClient(app) as client:
         assert cam.is_running is True
 
@@ -382,7 +382,7 @@ def test_studio_index_and_telemetry() -> None:
         assert 'id="panel-optics"' in r_home.text
         assert 'id="panel-limits"' in r_home.text
         assert 'id="sel-ir-res"' in r_home.text
-        assert '<option value="640x480" selected>640×480 VGA · 30 FPS Lockstep</option>' in r_home.text
+        assert '<option value="1280x1024" selected>1280×1024 SXGA 1.3MP (7.4 FPS Ultra-HD)</option>' in r_home.text
         assert '1280×1024 SXGA 1.3MP (7.4 FPS Ultra-HD)' in r_home.text
         assert 'id="sel-ir-mode"' in r_home.text
         assert 'id="ir-res-badge"' in r_home.text

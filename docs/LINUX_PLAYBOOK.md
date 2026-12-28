@@ -229,7 +229,7 @@ uv run orbbec-pro audio-doa --duration 2.0 --gain-db 24.0 --save-wav output/doa.
 在无头 Linux/SSH 服务器上长期运行 WebGL 3D Studio，建议通过 `systemd` 托管 `orbbec-pro studio`。`v0.3.0` 升级为 **8 大生产引擎 + 18 个 CLI 子命令**，统一接入 **4-Tab 工业级工作台**：`3D Studio` | `Embodied Robotics` | `Optical Physics` | `Silicon Limits`（完整说明与 CLI 安全用法见 [`docs/EMBODIED_APPLICATIONS.md`](EMBODIED_APPLICATIONS.md)）。
 
 #### Studio 界面关键功能与调优指南
-- **`IR Res` 与 `IR Filter` 高清红外热切换**：切至 `640×480@30` 可保持 Depth+IR **`29.72 FPS`** 满帧并发；切至 `1280×1024` 可获 `4.27×` 细腻像素（会锁定共享 CMOS 至 **`7.35 FPS`**）；`IR Filter` 提供 **`soft`**、**`despeckle`** 与 **`speckle`** 三模式实时切换。
+- **`IR Res` 与 `IR Filter` 高清红外热切换**：Web Studio 默认直开 **`1280×1024 SXGA (1.31MP, JPEG Q92)`** 呈现 `4.27×` 细腻红外画质（此时共享 CMOS 时钟为 `7.35 FPS`，与浏览器 WebSocket 推流节拍高度契合）；需要高速运动跟踪时可一键切至 `640×480@30` 跑满 **`29.72 FPS`** 同步流；`IR Filter` 提供 **`soft`**、**`despeckle`** 与 **`speckle`** 三模式实时切换。
 - **`EN·中 / EN / 中文` 三态专业界面 + 悬停百科卡片（`#pro-tooltip`）+ 内置词典抽屉（`📖 词典`）**：默认 `EN·中` 保留标准英文术语并给出简明中文说明；鼠标悬停任意参数/按钮即可查看物理本质与本机调参范围，点击 `📖 词典` 支持即时搜索（完整离线版见 [`docs/TERMINOLOGY_GUIDE.md`](TERMINOLOGY_GUIDE.md)）。
 - **`Density: 1x Full (~285k pts) / 2x / 3x` 点云密度热切换**：远程带宽受限或低配浏览器选 `2x` / `3x`；局域网桌面 GPU 选 `1x Full` 呈现最高约 285k–307k 个亚毫米级点。
 - **`Denoise` 保边多帧时域降噪（Temporal EMA）**：三角测距的深度噪声随距离呈平方放大（$\sigma_z \propto Z^2$），叠加 850nm DOE 散斑量化起伏会使单帧远距墙面出现颗粒闪烁。开启 `Denoise` 对静止区域进行多帧指数滑动平均，遇到深度突变（边缘/运动目标）时自动断开历史混合，兼顾平滑度与锐利轮廓。
