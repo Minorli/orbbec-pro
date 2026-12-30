@@ -5016,7 +5016,7 @@ def create_studio_app(
 
     app = FastAPI(
         title="Orbbec Astra Pro 3D Web Studio",
-        version="0.3.3",
+        version="0.3.4",
         lifespan=lifespan,
     )
     app.state.studio_state = state

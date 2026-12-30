@@ -14,6 +14,7 @@ interface supporting:
 
 from __future__ import annotations
 
+import ctypes
 import threading
 import time
 from pathlib import Path
@@ -41,6 +42,41 @@ def _pixel_format_for_precision(precision: DepthPrecision) -> int:
     if precision == DepthPrecision.UM_100:
         return oni.ONI_PIXEL_FORMAT_DEPTH_100_UM
     return oni.ONI_PIXEL_FORMAT_DEPTH_1_MM
+
+
+def _stream_get_property_int(stream: Any, property_id: int) -> int | None:
+    """Read an integer OpenNI2 stream property via wrapper method or bound C API."""
+    if hasattr(stream, "get_property_int"):
+        return stream.get_property_int(property_id)
+    if not (hasattr(stream, "_rt") and hasattr(stream, "_require_handle")):
+        return None
+    if hasattr(stream, "is_valid") and not stream.is_valid:
+        return None
+    handle = stream._require_handle()
+    val = ctypes.c_int(0)
+    size = ctypes.c_int(ctypes.sizeof(val))
+    status = stream._rt.lib.oniStreamGetProperty(
+        handle, int(property_id), ctypes.byref(val), ctypes.byref(size)
+    )
+    if status != oni.ONI_STATUS_OK:
+        return None
+    return int(val.value)
+
+
+def _stream_set_property_int(stream: Any, property_id: int, value: int) -> bool:
+    """Write an integer OpenNI2 stream property via wrapper method or bound C API."""
+    if hasattr(stream, "set_property_int"):
+        return bool(stream.set_property_int(property_id, int(value)))
+    if not (hasattr(stream, "_rt") and hasattr(stream, "_require_handle")):
+        return False
+    if hasattr(stream, "is_valid") and not stream.is_valid:
+        return False
+    handle = stream._require_handle()
+    val = ctypes.c_int(int(value))
+    status = stream._rt.lib.oniStreamSetProperty(
+        handle, int(property_id), ctypes.byref(val), ctypes.sizeof(val)
+    )
+    return status == oni.ONI_STATUS_OK
 
 
 def _detect_astra_alsa_device() -> str | None:
@@ -288,7 +324,15 @@ class AstraProCamera:
                         self._device.set_property_uint64(
                             oni.XN_MODULE_PROPERTY_APC_ENABLED, 1
                         )
-                        self._device.set_property_int(oni.OBEXTENSION_ID_LASER_EN, 1)
+                        ok = self._device.set_property_int(
+                            oni.OBEXTENSION_ID_LASER_EN, 1
+                        )
+                        if not ok:
+                            self._device.set_property_uint64(
+                                oni.XN_MODULE_PROPERTY_EMITTER_STATE, 1
+                            ) or self._device.set_property_int(
+                                oni.XN_MODULE_PROPERTY_EMITTER_STATE, 1
+                            )
                         self._laser_state = True
                 except Exception:
                     pass
@@ -377,6 +421,14 @@ class AstraProCamera:
             if self._device is None or not self._device.is_open:
                 return None
             hw_val = self._device.get_property_int(oni.OBEXTENSION_ID_LASER_EN)
+            if hw_val is None:
+                hw_val = self._device.get_property_uint64(
+                    oni.XN_MODULE_PROPERTY_EMITTER_STATE
+                )
+            if hw_val is None:
+                hw_val = self._device.get_property_int(
+                    oni.XN_MODULE_PROPERTY_EMITTER_STATE
+                )
             if hw_val is not None:
                 self._laser_state = bool(hw_val)
             return self._laser_state
@@ -389,16 +441,19 @@ class AstraProCamera:
         the laser within ~60 ms if left enabled. Disabling APC alongside
         ``OBEXTENSION_ID_LASER_EN=0`` cleanly suppresses the laser, and
         re-enabling APC alongside ``OBEXTENSION_ID_LASER_EN=1`` restores it.
+        On macOS ``structureio/OpenNI2`` (``libPS1080.dylib``), falls back to
+        ``XN_MODULE_PROPERTY_EMITTER_STATE``.
         """
         with self._lock:
             dev = self._require_device()
             target = bool(enabled)
-            if not target:
-                dev.set_property_uint64(oni.XN_MODULE_PROPERTY_APC_ENABLED, 0)
-                ok = dev.set_property_int(oni.OBEXTENSION_ID_LASER_EN, 0)
-            else:
-                dev.set_property_uint64(oni.XN_MODULE_PROPERTY_APC_ENABLED, 1)
-                ok = dev.set_property_int(oni.OBEXTENSION_ID_LASER_EN, 1)
+            val = 1 if target else 0
+            dev.set_property_uint64(oni.XN_MODULE_PROPERTY_APC_ENABLED, val)
+            ok = dev.set_property_int(oni.OBEXTENSION_ID_LASER_EN, val)
+            if not ok:
+                ok = dev.set_property_uint64(
+                    oni.XN_MODULE_PROPERTY_EMITTER_STATE, val
+                ) or dev.set_property_int(oni.XN_MODULE_PROPERTY_EMITTER_STATE, val)
             if ok:
                 self._laser_state = target
             return ok
@@ -423,7 +478,12 @@ class AstraProCamera:
     def get_ir_gain(self) -> int | None:
         with self._lock:
             dev = self._require_device()
-            return dev.get_property_int(oni.OBEXTENSION_ID_IR_GAIN)
+            val = dev.get_property_int(oni.OBEXTENSION_ID_IR_GAIN)
+            if val is None and self._ir_stream is not None:
+                val = _stream_get_property_int(
+                    self._ir_stream, oni.ONI_STREAM_PROPERTY_GAIN
+                )
+            return val
 
     def set_ir_gain(self, gain: int, *, allow_unsafe: bool = False) -> bool:
         gain_i = int(gain)
@@ -434,12 +494,22 @@ class AstraProCamera:
             )
         with self._lock:
             dev = self._require_device()
-            return dev.set_property_int(oni.OBEXTENSION_ID_IR_GAIN, gain_i)
+            ok = dev.set_property_int(oni.OBEXTENSION_ID_IR_GAIN, gain_i)
+            if not ok and self._ir_stream is not None:
+                ok = _stream_set_property_int(
+                    self._ir_stream, oni.ONI_STREAM_PROPERTY_GAIN, gain_i
+                )
+            return ok
 
     def get_ir_exposure(self) -> int | None:
         with self._lock:
             dev = self._require_device()
-            return dev.get_property_int(oni.OBEXTENSION_ID_IR_EXP)
+            val = dev.get_property_int(oni.OBEXTENSION_ID_IR_EXP)
+            if val is None and self._ir_stream is not None:
+                val = _stream_get_property_int(
+                    self._ir_stream, oni.ONI_STREAM_PROPERTY_EXPOSURE
+                )
+            return val
 
     def set_ir_exposure(self, exposure: int) -> bool:
         exp_i = int(exposure)
@@ -449,7 +519,12 @@ class AstraProCamera:
             )
         with self._lock:
             dev = self._require_device()
-            return dev.set_property_int(oni.OBEXTENSION_ID_IR_EXP, exp_i)
+            ok = dev.set_property_int(oni.OBEXTENSION_ID_IR_EXP, exp_i)
+            if not ok and self._ir_stream is not None:
+                ok = _stream_set_property_int(
+                    self._ir_stream, oni.ONI_STREAM_PROPERTY_EXPOSURE, exp_i
+                )
+            return ok
 
     # ------------------------------------------------------------------
     # Dynamic Stream Configuration

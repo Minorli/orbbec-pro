@@ -6,6 +6,19 @@
 
 ---
 
+## [v0.3.4] — 2026-12-30
+
+### Added
+- **Intel Hackintosh (`x86_64` 黑苹果 OpenCore / Clover) 一站式部署与排障指南**：在 [`drivers/macos/MACOS_ARCHITECTURE.md`](drivers/macos/MACOS_ARCHITECTURE.md) 新增 **§6**，覆盖 5 步极速上手命令（含为何 Intel macOS 必须 `--python 3.12`）、`USBMap.kext` / `UTBMap.kext` 15 端口限制下的 `HSxx` 伴生端口硬件大坑与 `ioreg` 排查、TCC Camera/Microphone 授权指引以及 `libPS1080.dylib` 寄存器自动回退对照表。
+- **macOS 原生 `orbbec-pro doctor` 硬件扫描与黑苹果提示**：原生递归解析 `SPUSBDataType`（识别 `05e3:0608` Hub 及 `2bc5:0403` / `2bc5:0501`）与 `SPCameraDataType`，当未检测到 USB 设备时主动提示检查 OpenCore `USBMap.kext` 的 `HSxx` 伴生端口映射与供电。
+
+### Changed
+- **Intel macOS / Hackintosh (`x86_64`) PyPI 二进制轮子兼容锁定**：在 [`pyproject.toml`](pyproject.toml) 中针对 macOS `x86_64` 锁定 `mediapipe<=0.10.21`（Google 停止发布后续 `macosx_x86_64` 轮子，支持 Python 3.9–3.12）与 `opencv-python-headless<=4.10.0.84`（兼容 macOS 11–15），并在 `sys_platform == "darwin"` 时启用 `sounddevice>=0.5.0`（内置 `universal2` PortAudio 驱动 2-ch 16 kHz 双麦阵列）。
+- **`AstraProCamera` 双驱动属性自动回退（Linux `liborbbec.so` → macOS `libPS1080.dylib`）**：当 `OBEXTENSION_ID_*` 私有扩展属性在 macOS `structureio/OpenNI2` (`libPS1080.dylib`) 上不可用时，自动回退至标准 PrimeSense `PS1080` 属性——`XN_MODULE_PROPERTY_EMITTER_STATE`（850nm 激光控制）以及 `ONI_SENSOR_IR` 流上的 `ONI_STREAM_PROPERTY_GAIN` 与 `ONI_STREAM_PROPERTY_EXPOSURE`（IR 增益/曝光与 3-Bracket HDR）。
+- **文档版本统一升级至 `v0.3.4`**：同步更新 [`README.md`](README.md)（在快速上手中增加 Intel Mac / 黑苹果指引卡片）、[`docs/EMBODIED_APPLICATIONS.md`](docs/EMBODIED_APPLICATIONS.md)、[`docs/LINUX_PLAYBOOK.md`](docs/LINUX_PLAYBOOK.md) 与 [`drivers/macos/MACOS_ARCHITECTURE.md`](drivers/macos/MACOS_ARCHITECTURE.md)。
+
+---
+
 ## [v0.3.3] — 2026-12-28
 
 ### Fixed

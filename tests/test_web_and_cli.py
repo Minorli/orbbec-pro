@@ -340,7 +340,7 @@ def fake_perception_module(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_studio_index_and_telemetry() -> None:
     cam = FakeAstraProCamera()
     app = create_studio_app(camera=cam, manage_camera_lifecycle=True)
-    assert app.version == "0.3.3"
+    assert app.version == "0.3.4"
     with TestClient(app) as client:
         assert cam.is_running is True
 
@@ -1162,3 +1162,104 @@ def test_cli_subcommand_handlers_with_mock_camera(
     assert mesh_obj.is_file()
     assert normals_png.is_file()
     assert "\nv " in mesh_obj.read_text(encoding="utf-8")
+
+
+def test_macos_spusb_parser_and_hackintosh_doctor_hint(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    import orbbec_pro.cli as cli_mod
+    import orbbec_pro.hal as hal_mod
+
+    nested_spusb = [
+        {
+            "_name": "USB31Bus",
+            "_items": [
+                {
+                    "_name": "USB2.0 Hub",
+                    "vendor_id": "0x05e3  (Genesys Logic, Inc.)",
+                    "product_id": "0x0608",
+                    "location_id": "0x14200000 / 3",
+                    "_items": [
+                        {
+                            "_name": "ORBBEC Depth Sensor",
+                            "vendor_id": "0x2bc5",
+                            "product_id": "0x0403 (Orbbec)",
+                            "location_id": "0x14210000 / 4",
+                        },
+                        {
+                            "_name": "Astra Pro HD Camera",
+                            "vendor_id": "0x2bc5",
+                            "product_id": "0x0501",
+                        },
+                    ],
+                },
+                {
+                    "_name": "Unrelated Keyboard",
+                    "vendor_id": "0x046d",
+                    "product_id": "0xc52b",
+                },
+            ],
+        }
+    ]
+    parsed = cli_mod._parse_macos_spusb_items(nested_spusb)
+    assert parsed == [
+        {
+            "vid_pid": "05e3:0608",
+            "role": "Internal Genesys USB 2.0 Hub",
+            "dev_node": "0x14200000 / 3",
+            "rw_accessible": True,
+        },
+        {
+            "vid_pid": "2bc5:0403",
+            "role": "Astra Pro 3D Depth/IR + UAC Mic",
+            "dev_node": "0x14210000 / 4",
+            "rw_accessible": True,
+        },
+        {
+            "vid_pid": "2bc5:0501",
+            "role": "Astra Pro UVC 720p RGB",
+            "dev_node": "IOUSB",
+            "rw_accessible": True,
+        },
+    ]
+
+    # Mock macOS doctor with no USB devices -> Hackintosh HSxx / USBMap.kext hint
+    monkeypatch.setattr(cli_mod.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(cli_mod, "_scan_macos_usb_orbbec", lambda: [])
+    monkeypatch.setattr(cli_mod, "_scan_macos_rgb_devices", lambda: [])
+    monkeypatch.setattr(hal_mod, "find_openni2_dir", lambda: None)
+
+    assert main(["doctor", "--no-open", "--json"]) == 0
+    doc_empty = json.loads(capsys.readouterr().out)
+    assert doc_empty["os"] == "Darwin"
+    assert doc_empty["usb_devices"] == []
+    assert any(
+        "HSxx" in err and "USBMap.kext" in err and "05e3:0608" in err
+        for err in doc_empty["errors"]
+    )
+
+    # Human-readable Darwin empty USB output also reports none matching
+    assert main(["doctor", "--no-open"]) == 0
+    human_out = capsys.readouterr().out
+    assert "USB Devices   : None matching 2bc5:0403 / 2bc5:0501" in human_out
+
+    # Depth present without RGB camera -> TCC / Camera permission + 5V power hint
+    monkeypatch.setattr(
+        cli_mod,
+        "_scan_macos_usb_orbbec",
+        lambda: [
+            {
+                "vid_pid": "2bc5:0403",
+                "role": "Astra Pro 3D Depth/IR + UAC Mic",
+                "dev_node": "0x14210000 / 4",
+                "rw_accessible": True,
+            }
+        ],
+    )
+    assert main(["doctor", "--no-open", "--json"]) == 0
+    doc_no_rgb = json.loads(capsys.readouterr().out)
+    assert any(
+        "Privacy & Security -> Camera" in err and "5V" in err
+        for err in doc_no_rgb["errors"]
+    )

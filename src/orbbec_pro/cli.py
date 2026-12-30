@@ -7,6 +7,8 @@ import dataclasses
 import json
 import os
 import platform
+import re
+import subprocess
 import sys
 import wave
 from pathlib import Path
@@ -21,6 +23,14 @@ ORBBEC_TARGET_USB_IDS = {
     (0x2BC5, 0x0403): "Orbbec Astra Pro Depth/IR + Stereo 16kHz Mic Array (OpenNI2 / UAC)",
     (0x2BC5, 0x0501): "Orbbec Astra Pro HD RGB Camera (UVC 1.00)",
 }
+
+_MACOS_USB_ROLE_MAP = {
+    ("05e3", "0608"): "Internal Genesys USB 2.0 Hub",
+    ("2bc5", "0403"): "Astra Pro 3D Depth/IR + UAC Mic",
+    ("2bc5", "0501"): "Astra Pro UVC 720p RGB",
+}
+
+_HEX_USB_ID_RE = re.compile(r"0x([0-9a-fA-F]{1,4})\b")
 
 
 def _to_jsonable(obj: Any) -> Any:
@@ -220,6 +230,107 @@ def _scan_rgb_devices() -> list[dict[str, str]]:
     return results
 
 
+def _extract_hex_usb_id(raw: Any) -> str | None:
+    """Extract a zero-padded 4-digit lowercase hex VID/PID from system_profiler output."""
+    if raw is None:
+        return None
+    m = _HEX_USB_ID_RE.search(str(raw))
+    if not m:
+        return None
+    return f"{int(m.group(1), 16):04x}"
+
+
+def _parse_macos_spusb_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Recursively walk SPUSBDataType JSON _items trees for Orbbec & internal 05e3:0608 hub."""
+    found: list[dict[str, Any]] = []
+
+    def _walk(nodes: list[Any]) -> None:
+        for item in nodes:
+            if not isinstance(item, dict):
+                continue
+            vid = _extract_hex_usb_id(item.get("vendor_id"))
+            pid = _extract_hex_usb_id(item.get("product_id"))
+            if vid is not None and pid is not None and (vid, pid) in _MACOS_USB_ROLE_MAP:
+                location_id = str(item.get("location_id") or "").strip()
+                found.append(
+                    {
+                        "vid_pid": f"{vid}:{pid}",
+                        "role": _MACOS_USB_ROLE_MAP[(vid, pid)],
+                        "dev_node": location_id or "IOUSB",
+                        "rw_accessible": True,
+                    }
+                )
+            children = item.get("_items")
+            if isinstance(children, list):
+                _walk(children)
+
+    _walk(items)
+    return found
+
+
+def _scan_macos_usb_orbbec() -> list[dict[str, Any]]:
+    """Inspect macOS USB topology via system_profiler SPUSBDataType -json."""
+    try:
+        proc = subprocess.run(
+            ["system_profiler", "SPUSBDataType", "-json"],
+            capture_output=True,
+            text=True,
+            timeout=6,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return []
+    try:
+        payload = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return []
+    items = payload.get("SPUSBDataType")
+    if not isinstance(items, list):
+        return []
+    return _parse_macos_spusb_items(items)
+
+
+def _scan_macos_rgb_devices() -> list[dict[str, str]]:
+    """Discover cameras on macOS via system_profiler SPCameraDataType -json."""
+    try:
+        proc = subprocess.run(
+            ["system_profiler", "SPCameraDataType", "-json"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if proc.returncode != 0 or not proc.stdout.strip():
+        return []
+    try:
+        payload = json.loads(proc.stdout)
+    except json.JSONDecodeError:
+        return []
+    cameras = payload.get("SPCameraDataType")
+    if not isinstance(cameras, list):
+        return []
+    results: list[dict[str, str]] = []
+    for idx, entry in enumerate(cameras):
+        if not isinstance(entry, dict):
+            continue
+        name = str(entry.get("_name") or "")
+        low = name.lower()
+        mid = f"{entry.get('spcamera_model-id') or ''} {entry.get('spcamera_unique-id') or ''}".lower()
+        likely = "astra" in low or "orbbec" in low or ("2bc5" in mid and "0501" in mid)
+        results.append(
+            {
+                "path": f"avfoundation:{idx}",
+                "name": name,
+                "likely_orbbec": "true" if likely else "false",
+            }
+        )
+    return results
+
+
 def _render_ascii_doa(doa: SoundDOA) -> str:
     """Format an ASCII semicircular azimuth compass and dBFS meters for dual-mic DOA."""
     width = 37  # maps [-90, +90] -> [0, 36]
@@ -285,7 +396,30 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         report["usb_devices"] = _scan_linux_usb_orbbec()
         report["rgb_devices"] = _scan_rgb_devices()
     elif report["os"] == "Darwin":
-        report["usb_devices_note"] = "macOS USB inspection skipped; use 'system_profiler SPUSBDataType'."
+        report["usb_devices"] = _scan_macos_usb_orbbec()
+        report["rgb_devices"] = _scan_macos_rgb_devices()
+        found_ids = {str(d.get("vid_pid", "")).lower() for d in report["usb_devices"]}
+        has_hub_or_orbbec = ("05e3:0608" in found_ids) or any(
+            vp.startswith("2bc5:") for vp in found_ids
+        )
+        has_depth = "2bc5:0403" in found_ids
+        has_rgb_usb = "2bc5:0501" in found_ids
+        has_rgb_cam = any(v.get("likely_orbbec") == "true" for v in report["rgb_devices"])
+        if not has_hub_or_orbbec:
+            report["errors"].append(
+                "No Orbbec USB 2.0 device detected on macOS. Note (Intel Hackintosh / OpenCore): "
+                "Astra Pro is a pure USB 2.0 High-Speed (480 Mbps) device behind an internal "
+                "05e3:0608 hub with NO SuperSpeed pins — ensure the physical port has its HSxx "
+                "(USB 2.0) companion personality mapped in USBMap.kext / UTBMap.kext "
+                "(not SSxx-only under the 15-port XHCI limit)."
+            )
+        elif has_depth and (not has_rgb_usb or not has_rgb_cam):
+            report["errors"].append(
+                "Orbbec Depth/IR (2bc5:0403) detected on macOS, but UVC RGB (2bc5:0501) is "
+                "missing from USB/camera enumeration. Check macOS System Settings -> Privacy & "
+                "Security -> Camera TCC permission for Terminal/iTerm2 and ensure sufficient "
+                "USB 5V power budget."
+            )
 
     try:
         from orbbec_pro.audio_array import discover_astra_audio_device
@@ -320,7 +454,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
                     else ("NO RW PERMISSION (check udev)" if d["rw_accessible"] is False else "unknown")
                 )
                 print(f"  - {d['vid_pid']}  {d['role']}  [{d['dev_node']}]  {perm}")
-        elif report["os"] == "Linux":
+        elif report["os"] in ("Linux", "Darwin"):
             print("USB Devices   : None matching 2bc5:0403 / 2bc5:0501")
         if report["rgb_devices"]:
             orbbec_v = [v for v in report["rgb_devices"] if v["likely_orbbec"] == "true"]

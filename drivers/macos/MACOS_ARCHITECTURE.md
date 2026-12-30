@@ -106,3 +106,97 @@ Because Astra Pro runs cleanly on native `arm64` Python + `libOpenNI2.dylib`, do
 ### Phase 3 — Zero-Copy Metal / Unified Memory Pipeline
 - Replace CPU `cv2.resize` / color conversion buffers with `CVPixelBuffer` → `MTLTexture` + Metal compute shaders for depth colorization, bilateral hole filling, and point-cloud unprojection.
 - Package signed `.app` bundles with Hardened Runtime, `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, and notarized `macos-universal2` OpenNI2 dylibs for turnkey end-user deployment.
+
+---
+
+## 6. Intel Hackintosh (`x86_64` 黑苹果 OpenCore / Clover) 即插即用调试与排障指南
+
+> 本节面向运行 **macOS 11 Big Sur – macOS 15 Sequoia (`x86_64`)** 的 Intel Mac 与 **OpenCore / Clover 黑苹果**用户，提供从零编译、Python 环境锁定、`USBMap.kext` 避坑、TCC 权限与 `libPS1080.dylib` 寄存器自动回退的一站式调试手册（`v0.3.4`）。
+
+### 6.1 5 步极速上手命令（Intel `x86_64` macOS）
+
+1. **安装 Xcode Command Line Tools 与 Intel Homebrew 依赖**（确认使用 `/usr/local/bin/brew` 而非 Apple Silicon 的 `/opt/homebrew`）：
+   ```bash
+   xcode-select --install
+   /usr/local/bin/brew install libusb uv
+   ```
+2. **克隆仓库**：
+   ```bash
+   git clone https://github.com/Minorli/orbbec-pro.git && cd orbbec-pro
+   ```
+3. **编译原生 `x86_64` 补丁版 OpenNI2 动态库**（自动生成自包含 `.cache/openni2/macos-x86_64/`，内置 `@loader_path` 重定位的 `libOpenNI2.dylib`、`libPS1080.dylib` 与 `libusb-1.0.0.dylib`，并完成 ad-hoc `codesign` 签名；脚本支持 `--arch x86_64` 或 `--arch x64`）：
+   ```bash
+   ./drivers/setup_openni2.sh --arch x86_64
+   ```
+4. **创建并同步 Python `3.12` 环境**：
+   ```bash
+   uv sync --python 3.12
+   ```
+   > **为什么在 Intel macOS / 黑苹果上必须指定 `--python 3.12`？**  
+   > Google 自 `mediapipe 0.10.21` 之后**不再发布 `macosx_x86_64` PyPI 二进制轮子（wheel）**，而 `mediapipe 0.10.21` 最高仅支持 **Python 3.9–3.12**。若使用 Python 3.13 / 3.14 会直接找不到预编译轮子并触发本地源码编译失败。`v0.3.4` 的 `pyproject.toml` 已通过平台标记自动锁定：
+   > - `mediapipe<=0.10.21`（保证 Intel `x86_64` macOS 可直接拉取二进制 wheel）；
+   > - `opencv-python-headless<=4.10.0.84`（兼容 macOS 11–15 系统 `libc++` 与运行库）；
+   > - `sounddevice>=0.5.0`（`sys_platform == "darwin"` 自动启用，内置 `universal2` PortAudio 以免编译驱动 2 通道 16 kHz 双麦阵列）。
+5. **运行硬件自检并启动 4-Tab WebGL 工作台**：
+   ```bash
+   uv run orbbec-pro doctor
+   uv run orbbec-pro studio --host 0.0.0.0 --port 8765
+   ```
+   浏览器访问 `http://127.0.0.1:8765`（或局域网 `http://<黑苹果IP>:8765`）即可打开完整 4-Tab 工业级工作台。
+
+### 6.2 黑苹果头号硬件大坑：OpenCore `USBMap.kext` / `UTBMap.kext` 的 `HSxx` 伴生端口与 15 端口限制
+
+**物理拓扑真相**：Orbbec Astra Pro 机身内部是一个 **Genesys Logic USB 2.0 4-Port Hub (`05e3:0608`)**，下面挂载两个纯 **USB 2.0 High-Speed (`480 Mbps`)** 子设备：
+- `2bc5:0403`：MX400/PS1080 深度 / IR 传感器 + 2-ch 16 kHz 麦克风阵列；
+- `2bc5:0501`：720p UVC 彩色 RGB 摄像头。
+
+**Astra Pro 完全没有任何 USB 3.0 SuperSpeed (`SSxx`) 信号针脚！**
+
+**为什么在黑苹果上“U 盘能用，Astra Pro 却完全失踪”？**  
+自 **macOS 11.3+**（Big Sur / Monterey / Ventura / Sonoma / Sequoia）起，苹果收紧了 XHCI 控制器每控制器 **15 个端口上限（15-port limit）**。许多黑苹果用户在制作 `USBMap.kext` / `UTBMap.kext` 时，为了腾出端口配额，会把机箱或主板上的蓝色/红色物理 USB 3.x 接口**仅保留 `SSxx`（SuperSpeed），删掉了同物理接口的 `HSxx`（USB 2.0 伴生端口）**。结果：
+- 插入 USB 3.0 U 盘/移动硬盘 → 走 `SSxx` 通道，一切正常；
+- 插入 Astra Pro → 只能走 `HSxx` 通道，因对应 `HSxx` 被屏蔽而**彻底断电无枚举，连 Hub `05e3:0608` 都不会出现**。
+
+**诊断命令（macOS）**：
+```bash
+# 1) 内置诊断（v0.3.4 原生解析 SPUSBDataType 与 SPCameraDataType，若检测到 HSxx 未映射会直接告警）
+uv run orbbec-pro doctor
+
+# 2) 直接核查 IOKit USB 拓扑（正常必须同时看到 05e3:0608 Hub + 2bc5:0403 + 2bc5:0501，且挂在 HSxx 端口下）
+ioreg -p IOUSB -l -w 0 | grep -E "Astra|Orbbec|0x2bc5|0x05e3"
+```
+
+**排查与修复方案**：
+1. **换插口验证**：优先插入主板后置 **黑色 USB 2.0 原生端口**（仅占用 `HSxx`），或已在 `USBMap.kext` 中启用了伴生 **`HSxx`（`UsbConnector = 3`，即 USB 3.x Type-A）** 的物理 USB 3.0 端口。
+2. **修正 `USBMap.kext` / `UTBMap.kext`**：使用 USBToolBox / Hackintool 重新确认目标物理口的 `HSxx` 伴生端口被勾选并设为 `Type 3`（USB 3 Type-A）或 `Type 0`（USB 2 Type-A），且总端口数 `<= 15`。
+3. **确保 `5V >= 900 mA` 供电**：`2bc5:0403` 与 `2bc5:0501` 合计峰值接近 `1 A`（尤其开启 850nm 激光投射器与双麦并发时）。切勿插在**显示器/键盘自带的无源 USB Hub** 或细长廉价延长线上；请直插主板后置接口或使用带独立供电的有源 Hub。
+
+### 6.3 macOS TCC 隐私权限（Camera & Microphone）与 `libPS1080.dylib` 寄存器自动回退机制
+
+#### TCC 隐私权限弹窗排查
+在 **Terminal / iTerm2 / VS Code** 中首次执行 `uv run orbbec-pro doctor` 或 `uv run orbbec-pro studio` 时，macOS 会先后弹出两次系统级 **TCC（Transparency, Consent, and Control）** 授权请求：
+- **Camera（相机权限）**：用于 `AVFoundation` 打开 `2bc5:0501` UVC RGB 摄像头；
+- **Microphone（麦克风权限）**：用于 `CoreAudio` / `sounddevice` 打开 `2bc5:0403` 2-ch 16 kHz 双麦阵列。
+
+若此前误点拒绝，或 RGB 黑屏 / 声源定位（DOA）无法打开设备，请前往：
+> **`System Settings（系统设置） -> Privacy & Security（隐私与安全性） -> Camera（相机） / Microphone（麦克风）`**
+
+勾选当前启动终端应用（Terminal / iTerm2 / Visual Studio Code），并**完全退出后重启该终端**使授权生效。
+
+#### `libPS1080.dylib` 寄存器自动回退机制（`v0.3.4`）
+Linux 端使用 Orbbec 官方 `liborbbec.so` 暴露的私有扩展属性（`OBEXTENSION_ID_*`），而 macOS 端运行的是打补丁后的 PrimeSense `structureio/OpenNI2`（`libPS1080.dylib`）。为实现同一套上层 Python 业务逻辑在 Linux 与 macOS 上零差异运行，`v0.3.4` 的 `AstraProCamera` 在检测到 `OBEXTENSION_ID_*` 不受驱动支持时，会**自动回退到标准 PrimeSense `PS1080` 属性**：
+
+| 控制能力 | Linux (`liborbbec.so` 优先) | macOS (`libPS1080.dylib` 自动回退) |
+| --- | --- | --- |
+| **850nm 主动激光开关** | `OBEXTENSION_ID_LASER_EN` (`15`) + `XN_MODULE_PROPERTY_APC_ENABLED` (`0x1080FF91`) | **`XN_MODULE_PROPERTY_EMITTER_STATE`** |
+| **IR 增益调节 / 3-Bracket HDR** | `OBEXTENSION_ID_IR_GAIN` (`11`)（仍严格受 `<= 127` 7-bit 限制） | **`ONI_STREAM_PROPERTY_GAIN`**（作用于 `ONI_SENSOR_IR`） |
+| **IR 曝光调节 / 3-Bracket HDR** | `OBEXTENSION_ID_IR_EXP` (`12`) | **`ONI_STREAM_PROPERTY_EXPOSURE`**（作用于 `ONI_SENSOR_IR`） |
+
+### 6.4 黑苹果常见问题速查表
+
+| 现象 | 最可能根因 | 快速解决 |
+| --- | --- | --- |
+| `ioreg` 完全看不到 `05e3:0608` 或 `2bc5:*` | 插在删掉 `HSxx` 伴生口的 USB 3.x 端口（15 端口限制） | 改插主板黑色 USB 2.0 口或在 `USBMap.kext` 启用该口 `HSxx` (`Type 3`) |
+| `uv sync` 编译 `mediapipe` / `opencv` 失败 | 使用了 Python 3.13/3.14 | 显式执行 `uv sync --python 3.12` |
+| `Depth/IR` 正常，但 `RGB` 黑屏或 `audio-doa` 报错 | 终端缺少 macOS TCC Camera / Microphone 授权 | 系统设置 → 隐私与安全性中勾选 Terminal / iTerm2 / VS Code 并重启 |
+| `LIBUSB_TRANSFER_ERROR` 或设备间歇性断连重枚举 | 无源 Hub 或前置面板供电不足（`< 900 mA`） | 直连主板后置原生 USB 口或换用独立供电的有源 Hub |

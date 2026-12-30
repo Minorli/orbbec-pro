@@ -5,6 +5,7 @@ from __future__ import annotations
 import struct
 import time
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -384,7 +385,7 @@ def test_square_pixel_intrinsics_factory_baseline_and_safety_guards() -> None:
         cam.set_ir_exposure(100001)
 
     # AUD-15 PEP 562 lazy top-level exports & version
-    assert orbbec_pro.__version__ == "0.3.2"
+    assert orbbec_pro.__version__ == "0.3.4"
     assert orbbec_pro.AstraProCamera is AstraProCamera
     assert "HDRDepthFusionEngine" in dir(orbbec_pro)
     assert "TabletopGraspPlanner3D" in dir(orbbec_pro)
@@ -447,3 +448,125 @@ def test_uvc_lazy_mjpg_decode_idle_and_wake(monkeypatch: pytest.MonkeyPatch) -> 
     finally:
         cam.stop()
     assert fake_cap.released is True
+
+
+def test_hal_macos_ps1080_property_fallbacks() -> None:
+    """macOS structureio/OpenNI2 (libPS1080.dylib) falls back from OBEXTENSION_ID_* to PS1080/ONI properties."""
+    import ctypes
+    from orbbec_pro import openni2_bindings as oni
+    from orbbec_pro.hal import AstraProCamera
+
+    class _FakePS1080Device:
+        def __init__(self) -> None:
+            self.is_open = True
+            self.props_u64: dict[int, int] = {
+                oni.XN_MODULE_PROPERTY_APC_ENABLED: 1,
+                oni.XN_MODULE_PROPERTY_EMITTER_STATE: 1,
+            }
+            self.props_int: dict[int, int] = {}
+
+        def get_property_int(self, prop_id: int) -> int | None:
+            # OBEXTENSION_ID_* unsupported on upstream PrimeSense libPS1080.dylib
+            return self.props_int.get(prop_id)
+
+        def set_property_int(self, prop_id: int, value: int) -> bool:
+            if prop_id in (
+                oni.OBEXTENSION_ID_LASER_EN,
+                oni.OBEXTENSION_ID_IR_GAIN,
+                oni.OBEXTENSION_ID_IR_EXP,
+            ):
+                return False
+            self.props_int[prop_id] = int(value)
+            return True
+
+        def get_property_uint64(self, prop_id: int) -> int | None:
+            return self.props_u64.get(prop_id)
+
+        def set_property_uint64(self, prop_id: int, value: int) -> bool:
+            self.props_u64[prop_id] = int(value)
+            return True
+
+        def close(self) -> None:
+            self.is_open = False
+
+    class _FakeStreamWithProps:
+        def __init__(self) -> None:
+            self.props: dict[int, int] = {
+                oni.ONI_STREAM_PROPERTY_GAIN: 40,
+                oni.ONI_STREAM_PROPERTY_EXPOSURE: 1200,
+            }
+
+        def get_property_int(self, prop_id: int) -> int | None:
+            return self.props.get(prop_id)
+
+        def set_property_int(self, prop_id: int, value: int) -> bool:
+            self.props[prop_id] = int(value)
+            return True
+
+    # 1) Standard fallback through stream get_property_int / set_property_int
+    cam = AstraProCamera(enable_depth=False, enable_rgb=False, enable_ir=True)
+    dev = _FakePS1080Device()
+    ir_stream = _FakeStreamWithProps()
+    cam._device = dev  # type: ignore[assignment]
+    cam._ir_stream = ir_stream  # type: ignore[assignment]
+
+    assert cam.get_laser() is True
+    assert cam.set_laser(False) is True
+    assert dev.props_u64[oni.XN_MODULE_PROPERTY_APC_ENABLED] == 0
+    assert dev.props_u64[oni.XN_MODULE_PROPERTY_EMITTER_STATE] == 0
+    assert cam.get_laser() is False
+
+    assert cam.get_ir_gain() == 40
+    assert cam.set_ir_gain(88) is True
+    assert ir_stream.props[oni.ONI_STREAM_PROPERTY_GAIN] == 88
+    assert cam.get_ir_gain() == 88
+
+    assert cam.get_ir_exposure() == 1200
+    assert cam.set_ir_exposure(3400) is True
+    assert ir_stream.props[oni.ONI_STREAM_PROPERTY_EXPOSURE] == 3400
+    assert cam.get_ir_exposure() == 3400
+
+    # stop() restores laser via XN_MODULE_PROPERTY_EMITTER_STATE when OBEXTENSION_ID_LASER_EN fails
+    cam._ir_stream = None
+    cam.stop()
+    assert dev.props_u64[oni.XN_MODULE_PROPERTY_APC_ENABLED] == 1
+    assert dev.props_u64[oni.XN_MODULE_PROPERTY_EMITTER_STATE] == 1
+    assert dev.is_open is False
+
+    # 2) Fallback through real OpenNI2Stream C ABI shape (_rt.lib.oniStream{Get,Set}Property)
+    backing: dict[int, int] = {
+        oni.ONI_STREAM_PROPERTY_GAIN: 55,
+        oni.ONI_STREAM_PROPERTY_EXPOSURE: 900,
+    }
+
+    class _FakeLib:
+        def oniStreamGetProperty(self, _h: Any, prop_id: int, ptr: Any, _sz: Any) -> int:
+            if prop_id not in backing:
+                return oni.ONI_STATUS_NOT_SUPPORTED
+            ctypes.cast(ptr, ctypes.POINTER(ctypes.c_int)).contents.value = backing[prop_id]
+            return oni.ONI_STATUS_OK
+
+        def oniStreamSetProperty(self, _h: Any, prop_id: int, ptr: Any, _sz: int) -> int:
+            backing[prop_id] = ctypes.cast(ptr, ctypes.POINTER(ctypes.c_int)).contents.value
+            return oni.ONI_STATUS_OK
+
+    class _FakeRT:
+        lib = _FakeLib()
+
+    class _RealShapedStream:
+        _rt = _FakeRT()
+        is_valid = True
+
+        def _require_handle(self) -> ctypes.c_void_p:
+            return ctypes.c_void_p(0x1234)
+
+    cam2 = AstraProCamera(enable_depth=False, enable_rgb=False, enable_ir=True)
+    cam2._device = _FakePS1080Device()  # type: ignore[assignment]
+    cam2._ir_stream = _RealShapedStream()  # type: ignore[assignment]
+
+    assert cam2.get_ir_gain() == 55
+    assert cam2.set_ir_gain(72) is True
+    assert backing[oni.ONI_STREAM_PROPERTY_GAIN] == 72
+    assert cam2.get_ir_exposure() == 900
+    assert cam2.set_ir_exposure(2100) is True
+    assert backing[oni.ONI_STREAM_PROPERTY_EXPOSURE] == 2100
