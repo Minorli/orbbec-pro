@@ -398,8 +398,12 @@ class OpenNI2Runtime:
         ]
         lib.oniDeviceIsImageRegistrationModeSupported.restype = ctypes.c_int
 
-        lib.oniDeviceSetImageRegistrationMode.argtypes = [ctypes.c_void_p, ctypes.c_int]
-        lib.oniDeviceSetImageRegistrationMode.restype = ctypes.c_int
+        # structureio/OpenNI2 does not export oniDeviceSetImageRegistrationMode;
+        # registration mode is toggled through ONI_DEVICE_PROPERTY_IMAGE_REGISTRATION.
+        set_reg = getattr(lib, "oniDeviceSetImageRegistrationMode", None)
+        if set_reg is not None:
+            set_reg.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            set_reg.restype = ctypes.c_int
 
         lib.oniStreamDestroy.argtypes = [ctypes.c_void_p]
         lib.oniStreamDestroy.restype = None
@@ -672,8 +676,11 @@ class OpenNI2Device:
 
     def set_registration_mode(self, mode: int) -> bool:
         handle = self._require_handle()
-        status = self._rt.lib.oniDeviceSetImageRegistrationMode(handle, mode)
-        return status == ONI_STATUS_OK
+        set_reg = getattr(self._rt.lib, "oniDeviceSetImageRegistrationMode", None)
+        if set_reg is not None:
+            status = set_reg(handle, mode)
+            return status == ONI_STATUS_OK
+        return self.set_property_int(ONI_DEVICE_PROPERTY_IMAGE_REGISTRATION, int(mode))
 
     def close(self) -> None:
         """Close the OpenNI2 device handle cleanly (releases USB interface 0)."""
